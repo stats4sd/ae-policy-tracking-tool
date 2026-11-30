@@ -1,0 +1,701 @@
+# Atlas.ti import tool: draft spec
+
+*   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13).
+*   **Branch:** `importer`
+*   **Reference project:** `documents/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti` (ATLAS.ti for Windows 26.1.2, file format 26.0.102)
+*   **Scoring references:** `docs/CFS Policy Tracking Scoring System.md` (the agreed scoring system, including aggregation), which draws on `documents/Scoring System Doc 1.docx` and `documents/Scoring System Doc 2.docx`
+
+## 1\. Purpose
+
+Bring the results of assessments already carried out in Atlas.ti into the platform, so that a previously coded assessment appears as a normal assessment: policy documents, extracts, priority actions and scores.
+
+One import = one Atlas.ti project file = one assessment.
+
+### In scope
+
+*   Reading an `.atlasti` project file directly. No Excel or other export is required from the Atlas user.
+*   Creating policy documents from the PDFs embedded in the project.
+*   Creating one extract per coded quotation, with its priority actions and score.
+*   Setting the assessment's own priority action list from the project's code frame (section 5.3).
+*   A code-mapping step and a review step, both done by a person, on every import.
+*   Rolling an import back.
+
+### Out of scope
+
+*   Computing summary scores per recommendation. The rule is set out in `docs/CFS Policy Tracking Scoring System.md`. The import must preserve everything that calculation needs. The calculation itself is a separate feature, and the Summary page is still "In Development".
+*   Re-importing an updated version of a project into the same assessment and merging the changes. In v1, a re-import means rolling back and importing again.
+*   Non-PDF documents in an Atlas project (Word, text, audio, images).
+*   Projects whose documents are linked rather than embedded.
+*   Exporting from the platform back to Atlas.ti.
+*   Atlas memos, networks and code-to-code links. The Kenya project has none.
+
+## 2\. Decisions already made
+
+| Decision | Detail |
+| --- | --- |
+| Source of truth | The `.atlasti` project file only. The CFRA Excel workbooks are ignored: they are out of step with the project. |
+| Per-quotation score scale | \-4 to +5, as in Scoring Doc 1. |
+| Sub-level score codes | Kenya's 4.1, 4.2 and 4.3 collapse to 4. |
+| Score 5 | Kept as its own value. It is the special case in summarisation, where it adds +1 rather than acting as the highest level. |
+| Human steps | Two per import, always: code mapping, then review. Both remain even when every code maps automatically. |
+| Recommendations | The five CFS recommendations are fixed and shared by every assessment. Outputs are presented mainly at recommendation level. |
+| Recommendation of a priority action | Taken from the leading number of its code: any `5.x` belongs to recommendation 5. If a team's numbering puts an action somewhere unexpected, that is the team's to manage. The mapping step shows it, and the user confirms or goes back and edits the project in Atlas. |
+| Priority actions | Each assessment owns its list, and its assessment admins own changes to it. A default list of the 22 published actions is managed centrally and copied to the assessment on creation, as keywords are. The duplicate 4.4 and 4.5 are merged. The link from each copy to its default is kept, although no output currently compares assessments at priority action level. See 5.3. |
+| `Constraint` | A score category with no numeric value. See 5.2. |
+| Existing data | Does not carry over. Existing assessments will be reviewed and reassessed, so no migration needs to preserve the meaning of existing extracts, scores, statements or themes. |
+| Unscored quotations | Acceptable. A priority action with no score imports as an unscored extract and needs no attention. |
+| Document type | Becomes a field on policy documents, filled from Atlas document groups. One global list of types. See 5.5. |
+| Who imports | Assessment admins, and platform admins. The assessment is created and an admin assigned first. |
+| Extract model | How extracts are stored is reviewed before the import is built, with the aim of managing them more as Atlas does. That review decides how cross-page quotations are represented. See 5.6 and section 7. |
+| Priority action mapping | Confirmed by a person per import. The Atlas code frame becomes the assessment's priority action list. It is not forced onto a global list. |
+
+## 3\. What an `.atlasti` file contains
+
+Verified on the Kenya project. The file is a zip archive.
+
+| Entry | Content |
+| --- | --- |
+| `project.aprx` | XML (namespace `http://www.atlasti.com/hu/desktop/ns2015`): users, documents, quotations, codes, code groups, document groups, code-to-quotation links. |
+| `contents/cnt_<MD5>_<bytes>/content` | The original document as added to Atlas. Here, the PDFs. |
+| `contents/cnt_<MD5>_<bytes>/a_<MD5>_<bytes>` | A binary "PLUT" file per PDF: Atlas's own extracted text for every page, plus a rectangle for every character. |
+| other small `content` entries | Comment text for codes and quotations (UTF-16LE after a 0x84-byte header). |
+
+### Quotation text is recoverable from the project file alone
+
+This was the main open risk and it is resolved. `project.aprx` holds only positions (`pdfIndexLoc`: `sPage`, `ePage`, `sIndex`, `eIndex`), not text. Those positions index into the per-page text stored in the PLUT file, so slicing that text gives the quotation exactly as the coder saw it.
+
+*   `sPage` and `ePage` are 1-based page numbers.
+*   `sIndex` and `eIndex` are 1-based, inclusive character positions within the page text. A single-page quotation is `text[sIndex-1 : eIndex]`.
+*   A cross-page quotation is the start page from `sIndex` to the end, every page in between in full, and the end page up to `eIndex`.
+
+Validation against the 2,092 quotations whose text and ID are in the CFRA workbook:
+
+| Quotations | Result |
+| --- | --- |
+| Single page: 1,850 | 1,842 identical after whitespace normalisation |
+| Cross page: 242 | 236 identical ignoring whitespace at page joins |
+| Remaining 14 | Differ only by bullet glyph or page-join spacing, or the workbook text had been edited by hand |
+| All 4,665 in the project | Every position falls inside its page text |
+
+Appendix A gives the byte layout and a reference parser.
+
+**Caveat:** the PLUT format is undocumented and was reverse-engineered from one project made with one Atlas version. See risks in section 13.
+
+### Kenya project in numbers
+
+| Item | Count |
+| --- | --- |
+| Documents | 86, backed by 85 distinct PDFs (one PDF was added twice) |
+| Pages | 6,032 |
+| Document groups | 3: Acts (38), Strategies, Plans and Constitution (29), Policies (19) |
+| Quotations | 4,665, all in PDFs |
+| Coded quotations | 2,678, across 75 documents |
+| Uncoded quotations | 1,987, bulk-created on 2026-05-22 |
+| Documents with no coded quotation | 11 |
+| Codes | 29: 16 priority action codes, 12 score codes, 1 `Constraint` |
+| Codings | 5,653 |
+| Quotations with a comment | 15 |
+| Atlas users | 3 |
+
+How the 2,678 coded quotations are coded:
+
+| Combination | Quotations |
+| --- | --- |
+| Priority action + score | 2,190 |
+| Priority action + `Constraint` | 418 |
+| Priority action only | 60 |
+| Score and/or `Constraint`, no priority action | 8 |
+| Priority action + score + `Constraint` | 2 |
+
+| Property | Quotations |
+| --- | --- |
+| One priority action | 2,365 |
+| Two or more priority actions | 305 |
+| More than one score code | 17, of which 11 become a single score once 4.1 to 4.3 collapse to 4, leaving 6 real conflicts |
+| Spanning more than one page | 300 (11%), of which 10 span three or more pages |
+
+## 4\. Mapping to the platform
+
+| Atlas.ti | Platform | Notes |
+| --- | --- | --- |
+| Project | `assessments` row | The assessment is registered in the normal way first. The import runs inside it. |
+| Document + embedded PDF | `policy_documents` + media in `policy-documents` | Name from the Atlas document name. Year suggested from a trailing `_YYYY`. Language defaults to the assessment's. |
+| Document group | `policy_documents.document_type_id` | Each group is mapped to a document type in the mapping step (5.5, 6.3). |
+| Quotation (coded) | `extracts` row | Text from PLUT. Page from `sPage`. Offsets found by anchoring (section 7). |
+| Quotation (uncoded) | not imported | Counted in the import report. |
+| Priority action code | assessment `priority_actions` row, then `extract_priority_action` | The code becomes, or is matched to, one of the assessment's own priority actions (5.3, 6.3). |
+| Score code | `extracts.score_id` | Through the confirmed code mapping. One score per extract. |
+| `Constraint` | `extracts.score_id` | The `Constraint` score category, which has no numeric value (5.2). |
+| Code group (recommendation) | `priority_actions.recommendation_id` | Pre-fills the recommendation of each priority action. Confirmed by a person in the mapping screen. Recommendations themselves are never created or edited by an import. |
+| Quotation comment | import provenance | Shown in review and available to exports. Only 15 in Kenya. |
+| Created/modified user and date | import provenance | Atlas users are not matched to platform users. |
+| Uncoded search terms, themes, statements | none | Atlas has no equivalent. |
+
+Imported extracts are stored as `automatic = false`, `verified = true`: they are human-coded.
+
+## 5\. Prerequisites outside the importer
+
+These block a useful import but are not part of the import code.
+
+### 5.1 Score scale
+
+*   `scores` currently holds three rows (1, -1, 2) from the earlier three-level scheme.
+*   Needed: nine rows for -4, -3, -2, -1, 1, 2, 3, 4, 5, named as in Scoring Doc 1 (Nominal, Programmatic, Institutionalized, Operationalized, Exemplary, and the four regressive levels).
+*   Two places hard-code the old scheme and must change: `app/Filament/App/Resources/Extracts/Tables/ExtractTable.php:63-68` (colours by score value 2 and -1) and `resources/js/components/ExtractsSidebar.vue:61-63` (colours by `score_id` 2 and 3).
+*   Scores on the old scheme do not translate. The three old rows are replaced, and `score_id` is cleared on any existing extract. Existing assessments will be reassessed.
+*   `scores` gets a required `group` field: alignment (1 to 4), going beyond (5), perverse incentive (-1 to -4), constraint. Aggregation then does not depend on the sign or size of the value.
+
+### 5.2 `Constraint`
+
+423 Kenya quotations carry `Constraint`. Scoring Doc 1 treats it as unscored. In Atlas it sits with the score codes, and in practice it replaces a score: 418 of the 423 have no numeric score.
+
+Decided: `Constraint` is a tenth score category with no numeric value. In the Kenya project it is used in place of a score.
+
+*   Make `scores.score` nullable and add a `Constraint` row. Nulls are left out of all aggregation.
+*   An extract has one score, so a quotation cannot be both scored and a constraint. Five Kenya quotations are. They go to the review queue (section 8).
+
+### 5.3 Per-assessment priority actions
+
+Today `priority_actions` is one global table of 23 rows whose primary key is the code itself (`'1.1'`). Extracts, statements, themes, search terms and default search terms all point at it. Proposal: handle priority actions as keywords are handled. A default list is managed centrally, copied to each assessment when it is created, and the copy is then editable by that assessment.
+
+This is a platform change in its own right. The importer depends on it, and it is useful without the importer.
+
+#### Review: does the idea hold?
+
+Yes, and the Kenya project makes the case more strongly than "slight variation" suggests. Comparing Kenya's 16 priority action codes with the platform's list by name (a first reading, to be confirmed by the team):
+
+| Kenya code | Closest platform action | Result |
+| --- | --- | --- |
+| `1.1_Integrate AE and RA in policies & plans` | 1.1 | Same number, same action |
+| `2.1_Data collection, analysis & information sharing` | 2.1 | Same |
+| `2.2_Holistic performance assessments` | 2.2 | Same |
+| `2.3_Assess agroecology contribution to FSN` | 2.3 | Same |
+| `3.1_Diversified production & healthy diets` | 3.1 | Same |
+| `4.1_Public & private research investment` | 4.1 | Same |
+| `5.2_Inclusive participation in decision-making` | 5.2 | Same |
+| `1.2_Enhance policy coherence & coordination` | 1.3 | Different number |
+| `3.2_SDGs & climate contributions of AE` | 3.5 | Different number |
+| `4.3_CFS-Horizontal knowledge sharing` | 4.5 (and its duplicate 4.4) | Different number |
+| `5.1_Address root causes of inequality` | 1.4 | Different number **and different recommendation** |
+| `5.3_Harness market mechanisms in policies` | 1.2 | Different number **and different recommendation** |
+| `CFS_Alternative to chemical pesticides` | 3.2 | No number in Atlas |
+| `CFS_Investment in SMEs` | 3.3 | No number in Atlas |
+| `4.2_Participatory research, training & education` | 4.2 or 4.3, unclear | Needs a decision |
+| `3.3_Soil health & recycling` | none obvious | New action |
+
+*   About 7 of 16 line up. Six Kenya numbers (1.2, 3.2, 3.3, 4.3, 5.1, 5.3) exist in the platform list and mean a different action there.
+*   Around 7 platform actions have no Kenya code at all (2.4, 3.4, 3.6, 5.1, 5.3, 5.4 and one of 4.2/4.3).
+*   No single global list fits both Kenya and Senegal, whose codebook follows the published tracker numbering. A per-assessment list removes the question "which code frame is correct?" instead of answering it.
+*   Because outputs are mainly at recommendation level and recommendations stay global, assessments with different priority action lists remain comparable where it matters.
+
+Where it does not simply carry over from keywords:
+
+*   **Keywords are leaves. Priority actions are parents.** Nothing points at a search term except the extract pivot. Five tables point at a priority action, and about 60 files reference the model. This is a much larger change than adding `default_search_terms` was.
+*   **The primary key is the code.** A per-assessment row cannot use `'1.1'` as its key. Rows need a surrogate ID plus a `code` column that is unique within the assessment. Every foreign key changes type.
+*   **A link back to the default is needed.** Keywords keep no record of which default they came from. Priority actions should (`default_priority_action_id`, nullable): to copy default keywords onto the right action, to let import auto-mapping recognise an action that has been renumbered, and to keep priority-action-level comparison across assessments possible later.
+*   **The recommendation link becomes the thing that must be right.** If presentation is by recommendation, every priority action must have exactly one recommendation. See below.
+*   **Default edits do not reach existing assessments.** Same as keywords. Correcting a typo in the default list will not correct 30 assessments. Accept this, or add an explicit "apply to assessments" admin action later.
+*   **A similar link was removed before.** `assessment_priority_action` was dropped in October 2025 (commit `68f4fdc`) for simplicity, when every assessment was thought to use the same list. That is no longer the case, so the reason for removing it does not apply.
+
+**Recommendation of an action.** Kenya's code groups are the same five recommendations with reworded titles, but Kenya places two actions under recommendation 5 that the default list has under recommendation 1 (root causes of inequality, market mechanisms). Decided: the code's leading number sets the recommendation. Kenya's `5.1` and `5.3` therefore count towards recommendation 5 in the Kenya assessment, whatever default they are linked to. The consequence is accepted: recommendation-level results are like for like across assessments only to the extent that teams number their actions consistently, and that is for the assessment teams to manage.
+
+**Alternative considered:** keep the global list and add per-assessment hide, rename and extra rows. Rejected: the same number meaning different actions in different assessments makes shared rows awkward, and every query would need the override logic.
+
+#### Data model
+
+| Table | Change |
+| --- | --- |
+| `default_priority_actions` | The current `priority_actions` table, renamed. Managed in the admin panel. Integer `id`, unique `code`, `name`, `short_name`, `recommendation_id`. |
+| `priority_actions` | New. `id`, `assessment_id` (cascade on delete), `recommendation_id` (required), `default_priority_action_id` (nullable, null on delete), `code`, `name`, `short_name`, the two generated `code_and_…` columns, nullable `import_id`. Unique on (`assessment_id`, `code`). |
+| `default_search_terms` | `priority_action_id` becomes `default_priority_action_id`. |
+| `search_terms`, `themes`, `statements`, `extract_priority_action` | `priority_action_id` changes from the string code to the integer ID of the assessment's own row. |
+
+Naming follows the keyword pair (`default_search_terms` / `search_terms`), so the `PriorityAction` model stays the thing extracts link to.
+
+#### Behaviour
+
+*   **On assessment creation:** copy every default priority action into the assessment, then copy default search terms onto the copies through the default link. This replaces the current hook in `Assessment::booted()`, which copies search terms only.
+*   **Editing:** assessment admins own their assessment's priority actions. They can add, rename, renumber and delete actions in the Setup area, next to keywords, including after extracts exist. Other members cannot. Platform admins edit the default list.
+*   **Code:** required, unique in the assessment, in the form `<recommendation>.<number>` with the recommendation from 1 to 5. Lists sort by code in natural order (so 4.10 follows 4.9), not by ID.
+*   **Recommendation:** not chosen separately. `recommendation_id` is set from the code's leading number whenever the code is saved. Renumbering `1.4` to `5.1` moves the action to recommendation 5. The default link plays no part in this.
+*   **Deleting:** blocked while the action has extracts, statements or themes. The user reassigns or removes those first. Deleting an action deletes its keywords.
+*   **Scoping:** an extract may only be linked to priority actions of its own assessment. Validation in `ExtractController` currently checks only that the ID exists.
+
+#### Migrating existing data
+
+*   For every assessment, including soft-deleted ones: copy the default list, then repoint `extract_priority_action`, `statements`, `themes` and `search_terms` from the code to the new row, matching on assessment and code.
+*   The default list is the published tracker's 22 actions. The platform's 4.4 and 4.5 are merged into one action, 4.5, as numbered in the tracker. Default keywords and any existing rows on 4.4 move to 4.5.
+*   Existing data does not need to survive in a meaningful form, because existing assessments will be reassessed. The repointing above is there so that nothing breaks, not to preserve results. It needs no rehearsal against production beyond a normal backup.
+*   One-way migration.
+
+#### Code that changes
+
+Found by search, not exhaustive:
+
+*   `Assessment::booted()` creation hook.
+*   `PolicyDocumentAutoSearch` (`PriorityAction::all()`) and `PolicyDocumentAutoSearchForPriorityAction`.
+*   `AppPanelProvider` navigation (`PriorityAction::orderBy('id')`, and the `?tab=` parameter, which is the code today).
+*   `RecommendationController@index` and `resources/js/composables/priorityActions.ts`: `/recommendations` returns the global list and has no assessment in the request. IDs are typed as strings in the front end.
+*   `ExtractController`, `PolicyDocumentController`, `ExtractTable`, `StatementEditor`, `ThemesForExtractsTable`, `SearchTermForm`, `AssessmentOverview`.
+*   Permissions: `assessment_user.is_admin` exists but nothing in `app/` reads it today. Restricting priority action editing and imports to assessment admins needs a policy built on it.
+*   Exports: `PriorityActionExport`, `RecommendationExport`, `AllRecommendationsExport`, `DocumentSummaryExport`.
+*   Admin panel: `PriorityActionResource` and the two relation managers become the default list. `ImportDefaultSearchTerms` command.
+*   Seeders, factories and tests.
+
+Two existing defects go away with this change. Both were found by reading the code and have not been reproduced:
+
+*   `PolicyDocumentAutoSearchForPriorityAction` loads `$this->priorityAction->searchTerms`, which is every assessment's keywords for that action, not only the keywords of the document's assessment. One assessment's keyword edits can change another's automatic search results.
+*   `PriorityActionExport` counts themes and extracts per priority action across all assessments, although the sheet is for one assessment.
+
+### 5.4 Existing bug that the import would expose
+
+`PolicyDocument::verifiedExtracts()` chains `->where('verified', true)->orWhere('automatic', false)` without grouping. The generated count query is `(policy_documents.id = extracts.policy_document_id and verified = ? or automatic = ?)`, so every document's "verified extracts" count includes every non-automatic extract in the database. An import adds thousands of non-automatic extracts. Fix by grouping the condition, as `Assessment::verifiedExtracts()` already does.
+
+### 5.5 Document type
+
+Policy documents have no type today. Atlas projects group documents by instrument (Kenya: Acts, Policies, and "Strategies, Plans and Constitution"), and the scoring document leaves open whether aggregation is per instrument.
+
+*   New reference table `document_types` (name): one global list, managed by platform admins like recommendations.
+*   Nullable `policy_documents.document_type_id`. Added to the normal document upload and edit forms, to the document list as a column and filter, and to the exports.
+*   Proposed seed: Act, Policy, Strategy or plan, Constitution, Other. Kenya's combined group would then need splitting by hand for the constitution. The contents of the list are to be confirmed with the team.
+
+### 5.6 Extract model review
+
+Decided: how extracts are stored is reviewed, and any resulting change made, before the import is built. The aim is to manage extracts more as Atlas manages quotations.
+
+What the import needs the review to settle:
+
+*   **Cross-page spans.** An extract belongs to one page today. 300 of Kenya's 2,678 coded quotations (11%) span pages.
+*   **What a position is.** Extracts are offsets into per-page markdown. Atlas stores positions against the PDF's own text. Section 7 exists only to bridge the two.
+*   **One score per extract.** Atlas allows any number of codes on a quotation. The platform allows many priority actions and one score. A quotation with two actions and two scores cannot say which score goes with which action (section 8).
+*   **Overlapping and nested quotations.** Allowed in Atlas. The viewer nests highlights today.
+
+The parser and staging tables (delivery step 1) do not write extracts and do not wait for the review. The build step does. Sections 7 and 8 describe the import against the current extract model and will need revising once the review concludes.
+
+## 6\. Import workflow
+
+```
+upload -> parse -> [1. confirm mapping] -> build -> [2. review] -> complete
+                     human step                      human step
+```
+
+| Status | Meaning |
+| --- | --- |
+| `uploaded` | File stored. Parse queued. |
+| `parsing` | Reading the project into staging tables. |
+| `awaiting_mapping` | Human step 1. |
+| `building` | Creating documents, extracting page content, anchoring, creating extracts. |
+| `awaiting_review` | Human step 2. |
+| `completed` | Review queue has no blocking items and the user has closed the import. |
+| `failed` | Parse or build error. Message shown. Can be retried or rolled back. |
+| `rolled_back` | Everything the import created has been removed. |
+
+### 6.1 Upload
+
+*   Entry point: an "Import from Atlas.ti" action in the assessment's Policy Documents area, visible to that assessment's admins and to platform admins.
+*   Expected sequence: a platform admin creates the assessment and assigns its admin. Either of them then uploads the project.
+*   The assessment must already exist, so title, jurisdiction, language, year and team come from the normal registration wizard. It therefore already has its copy of the default priority actions and keywords (5.3).
+*   One active import per assessment.
+*   Project files are large. Kenya is 420 MB. The standard Filament/Livewire file upload will not cope, so this needs chunked upload.
+*   The same pipeline is also started by an artisan command that takes a server path and an assessment. Build this first: it unblocks everything else and covers the case where staff run the legacy imports.
+*   Reject a file whose project GUID and content hash match an import already present on the assessment.
+
+### 6.2 Parse (automatic)
+
+*   Check it is a zip with a `project.aprx`. Check the format version and PLUT header against the supported list. Unknown versions fail with a clear message rather than guessing.
+*   Read documents, quotations, codes, code groups, document groups, links and comments into staging tables (section 9).
+*   Recover quotation text for every coded quotation from PLUT.
+*   Detect duplicate documents by content hash.
+*   Produce the import report: counts as in section 3, plus anything unsupported (non-PDF documents, quotations with no text).
+*   Run auto-mapping (6.3) and move to `awaiting_mapping`.
+*   Nothing is written to `policy_documents`, `extracts` or `priority_actions` at this stage.
+
+### 6.3 Human step 1: confirm mapping
+
+One screen, two parts: codes and documents. Confirming it changes the assessment's priority actions, so it is done by an assessment admin or a platform admin.
+
+#### Codes
+
+Every Atlas code is listed with: name, code group, number of quotations, number of documents, description if any, three sample quotations, a status, and a target.
+
+Target is one of:
+
+*   a priority action of this assessment (detail below)
+*   a score
+*   `Constraint`, which is one of the scores
+*   ignore: the code is dropped, and quotations still import if they have other mapped codes
+
+Type is inferred from the name pattern (`<n>.<n>_…` or `CFS_…` for priority actions, `APIIS <value>_…` for scores in Kenya) and from code group membership. The user can override it.
+
+##### Priority action codes
+
+The project's code frame becomes the assessment's priority action list. Each priority action code is therefore not mapped onto a fixed global list. It is turned into one of the assessment's own actions, with these fields on its row:
+
+| Field | Pre-filled from | Notes |
+| --- | --- | --- |
+| Code | The number prefix of the Atlas name (`4.3`) | Required, unique in the assessment, in the form `<recommendation>.<number>`. A code with no number (`CFS_…`) must be given one here, or be renamed in Atlas and the project uploaded again. Suggested: the next free number in the recommendation of its code group, or of its linked default if it has no group. |
+| Short name | The Atlas name without its prefix | Editable. |
+| Full text | The linked default's text, else the Atlas code description, else the short name | Editable. |
+| Recommendation | The leading number of the code | Shown, not edited separately: `5.x` is recommendation 5. To move an action, change its code here or in Atlas. |
+| Default link | Auto-mapping, below | Optional. Says "this is the assessment's version of default action X". The action already copied into the assessment from that default is updated in place, so its keywords are kept. With no link, a new action is created with no keywords. |
+
+Auto-mapping proposes the default link and gives each code one status:
+
+| Status | Shown as | Rule |
+| --- | --- | --- |
+| Matched | green | A previously confirmed alias with exactly this code name exists. Or: the number equals a default action's code **and** the name is a close match to that action's name or short name. |
+| Suggested | amber | The name is a close match to a default action with a different number, or with no number in Atlas. The link is pre-filled. |
+| New | amber | No default action is a close match by name. No link is pre-filled, including when the number happens to match a default. Confirming creates a new action. |
+
+Rules:
+
+*   A number-only match is never green and never pre-fills a link. In Kenya, six of the 14 numbers match a default action that means something else (section 5.3).
+*   Amber rows need an explicit confirmation each.
+*   A notice, not a block, when the code's recommendation differs from the linked default's recommendation. Kenya's codes 5.1 and 5.3 are the examples: both will count towards recommendation 5. The user confirms, or goes back and renumbers in Atlas.
+*   A notice when the code's leading number disagrees with its Atlas code group. The number wins.
+*   A code whose number does not start with 1 to 5 cannot be confirmed until it is renumbered.
+*   Two Atlas codes may be merged into one action. A warning shows the combined quotation count.
+*   Two Atlas codes may not link to the same default unless they are merged.
+
+**Default actions that no Atlas code uses.** They are listed under the codes with their keyword counts. Each has a "remove from this assessment" tick, on by default (decided): an action that was not in the project's code frame was not assessed, and leaving it in would show it as assessed with no evidence. An action that already has extracts, statements or themes cannot be removed here. Removing an action removes its keywords from the assessment.
+
+##### Score codes
+
+| Status | Shown as | Rule |
+| --- | --- | --- |
+| Matched | green | A previously confirmed alias with exactly this code name exists. Or: the numeric value has a `scores` row. Or: a sub-level code (4.1, 4.2, 4.3) collapsing to its whole-number level. |
+| Not mapped | red | No candidate. The user picks a score or chooses ignore. |
+
+##### Confirming
+
+*   Every row is editable whatever its status.
+*   The header summarises the state: "All 29 codes matched", or "20 matched, 9 need a decision".
+*   "Confirm mapping" is enabled when no row is amber-unconfirmed or red. The user presses it even when everything is green. That press is the human step.
+*   On confirmation, in one transaction: a snapshot of the assessment's current priority actions and keywords is stored on the import, then actions are updated, created and removed as confirmed. Created rows carry the `import_id`.
+*   Each confirmed code is saved as an alias so that the next project using the same code names maps green. A priority action alias stores the default link, or "new" with its code and names. Aliases never point at another assessment's rows. They can be managed in the admin panel.
+
+Kenya as an example, with the default list as the published tracker. Counts for priority actions follow the name comparison in section 5.3 and will shift with the matching threshold:
+
+*   12 score codes and `Constraint`: matched.
+*   7 priority action codes: matched.
+*   7 suggested: five numbered codes whose action has a different number in the default list (1.2, 3.2, 4.3, 5.1, 5.3) and the two `CFS_` codes (67 and 47 quotations). 5.1 and 5.3 also carry the recommendation notice, and the two `CFS_` codes need a number.
+*   2 new or unclear: `3.3_Soil health & recycling` and `4.2_Participatory research, training & education`.
+*   About 7 default actions are unused and offered for removal.
+
+That is the "20 matched, 9 need a decision" case. After confirmation the assessment has 16 priority actions, numbered as the Kenya team numbered them.
+
+#### Documents
+
+*   Each Atlas document group is mapped to a document type (5.5), or to none. Group names that match a type by name are pre-filled. Confirmed group-to-type pairs are remembered as aliases, as codes are.
+*   Lists each Atlas document: name, group, document type, pages, coded quotations, duplicate flag.
+*   A document's type comes from its group and can be changed per document. A document in no group, or in groups that map to different types, has no type until one is chosen. This does not block confirmation.
+*   Default: import all, including the 11 with no coded quotation, since they were part of the assessed set. The user can untick any.
+*   Duplicate PDFs are imported once. Quotations from both Atlas documents attach to the one policy document.
+*   Editable before build: short title, document type, year, end year, language. These can also be edited afterwards in the normal document screens.
+
+### 6.4 Build (automatic, queued)
+
+Per document, as a queued job:
+
+1.  Create the `policy_documents` row and attach the embedded PDF.
+2.  Extract page content with the existing `PolicyDocumentExtractContent` job.
+3.  Anchor each coded quotation to the page markdown (section 7).
+4.  Create extracts, attach the assessment's priority actions and the score through the confirmed mapping.
+
+Notes:
+
+*   The existing listener `NewPolicyDocumentUploaded` chains content extraction and then the automatic search. Imported documents must skip the automatic search by default: it would add thousands of unverified automatic extracts to an assessment that is already coded. It stays available per document through the existing "run automatic search" action.
+*   Requires a real queue. `.env.example` has `QUEUE_CONNECTION=sync`. Page extraction for 86 documents and 6,032 pages will take tens of minutes.
+*   Progress is shown per document on the import page. A failed document does not fail the import: it is listed and can be retried.
+*   Quotations with a blocking issue (section 8) are not turned into extracts yet. They wait in staging until resolved.
+
+### 6.5 Human step 2: review
+
+See section 8.
+
+### 6.6 Complete and roll back
+
+*   **Complete:** allowed when no blocking item is open. Non-blocking items may be left open. The import report is kept.
+*   **Roll back:** available at any status. Deletes the extracts the import created, the policy documents it created (unless someone has since added their own extracts to them, in which case those documents are kept and listed), and the staging rows. The assessment itself stays.
+*   **Roll back and priority actions:** the assessment's priority actions and keywords are restored from the snapshot taken at mapping confirmation. Actions the import created are deleted, removed ones are put back with their keywords, and changed codes, names and recommendations are reverted. An import-created or import-changed action that has since gained extracts, statements, themes or keywords from outside the import is kept as it is and listed.
+
+## 7\. Anchoring quotations to page content
+
+### The problem
+
+*   The platform shows a document as per-page markdown (`policy_document_pages.content`, produced by pymupdf4llm) and stores an extract as `page_number`, `start_offset`, `end_offset` into that markdown. `start_offset` is inclusive and `end_offset` exclusive.
+*   Atlas's page text and the platform's page markdown come from different engines. Atlas text is in content-stream order with CRLF line breaks. The markdown has formatting characters, reflowed tables, layout-based reading order, and headers and footers removed.
+*   So the page is known exactly, and the position within the page has to be found by matching text.
+
+### Method
+
+For each page segment of a quotation:
+
+1.  Normalise both the segment and the page markdown: Unicode-fold, lower-case, keep letters and digits only. Keep a map from normalised positions back to raw markdown offsets.
+2.  Exact match of the normalised segment in the normalised page. If it occurs once, done. If it occurs more than once, choose the occurrence whose relative position on the page is closest to the Atlas position.
+3.  Otherwise match line by line, using the line breaks in the Atlas text, and take the span from the first to the last matched line.
+4.  Grade the result:
+
+| Tier | Condition | Outcome |
+| --- | --- | --- |
+| Exact | Step 2 succeeds | Extract created with offsets. No flag. |
+| High | At least 85% of the text found, and the span is no more than 1.5 times the expected length | Extract created with offsets. No flag. |
+| Approximate | At least 50% found | Extract created with offsets. Flag `anchor_approximate`. |
+| Page only | Less than that | Extract created on the page with `start_offset = end_offset = 0`, so no highlight. Flag `anchor_page_only`. |
+
+The extract's `extract` text is always the Atlas text, whatever the tier. A weak anchor affects only where the highlight is drawn, never what was coded.
+
+### Cross-page quotations
+
+11% of Kenya's coded quotations span pages. An extract belongs to one page today.
+
+How cross-page quotations are represented is decided by the extract model review (5.6), which happens before the build step is written. There is no interim handling.
+
+*   Staging keeps every quotation's Atlas start and end page and character positions, whatever the review decides.
+*   **One option for the review:** a nullable `extracts.end_page_number`, with `start_offset` on `page_number` and `end_offset` on `end_page_number`, and the viewer's `renderPageContent` (`resources/js/components/Assessment.vue`) highlighting across the pages in between.
+*   Each page segment is anchored separately. A short segment at a page edge that cannot be found is dropped from the highlight without a flag: it is usually a running header, footer or page number, which the platform's markdown excludes.
+*   The stored text has running headers and footers removed from page joins where they can be identified.
+
+### Prototype result
+
+Measured on 5 of the 86 Kenya documents (388 pages, 665 coded quotations), using platform-identical page markdown and a quick implementation of the method above:
+
+| Tier | Single page (555) | Cross page (110) |
+| --- | --- | --- |
+| Exact | 78.9% | 14.5% |
+| High | 3.4% | 0.9% |
+| Approximate | 5.9% | 36.4% |
+| Weak or not found | 11.7% | 48.2% |
+
+*   Expect roughly four in five single-page quotations to highlight correctly with no attention. Cross-page needs a better segment-level method than the prototype's.
+*   The sample is small and skewed: the National Agroecology Strategy supplies over half of it and most of the failures, because it is table-heavy.
+*   There is a hard limit that better matching cannot remove: text Atlas could see that is not in the platform's page content at all. Causes seen: pymupdf4llm treats some table pages as pictures and `PolicyDocumentExtractContent` strips that "picture text"; headers and footers are excluded.
+*   A production implementation should be benchmarked on all 86 documents before the thresholds are fixed.
+
+## 8\. Review queue
+
+A list of staged quotations with open flags, filterable by flag, document and code. Each item shows: quotation text, document, page, Atlas codes as originally applied, Atlas comment, coder, and a link that opens the document at that page.
+
+### Blocking flags
+
+The meaning of the data is undecided, so no extract exists until a person resolves it.
+
+| Flag | Cause | Kenya | Resolution |
+| --- | --- | --- | --- |
+| `score_conflict` | More than one distinct score after sub-levels collapse | 6 | Pick one score |
+| `score_and_constraint` | Numeric score and `Constraint` both applied | 5 | Pick one |
+| `no_priority_action` | Coded with a score or `Constraint` but no priority action | 8 | Assign one of the assessment's priority actions, or skip the quotation |
+
+Never resolve a score conflict automatically, for example by taking the highest. A quotation with two priority actions and two scores may mean one score per action, and Atlas does not record which goes with which.
+
+### Non-blocking flags
+
+The extract already exists. The flag asks for a look.
+
+| Flag | Cause | Kenya | Resolution |
+| --- | --- | --- | --- |
+| `anchor_approximate` | Highlight position is a partial match | see section 7 | Accept, or re-select the text in the viewer |
+| `anchor_page_only` | Not located on the page | see section 7 | Accept page-level placement, or re-select |
+
+*   Non-blocking flags can be accepted in bulk.
+*   Skipping a quotation is always available and is recorded in the import report.
+*   A quotation with a priority action and no score (60 in Kenya) is not flagged. Unscored is acceptable. It imports as an extract with no score and is counted in the import report.
+
+## 9\. Data model
+
+### New tables
+
+| Table | Purpose | Main columns |
+| --- | --- | --- |
+| `imports` | One row per import | `assessment_id`, `user_id`, `status`, `source_format`, original filename, stored path, project GUID, content hash, Atlas version, report (JSON), priority action snapshot (JSON, taken at mapping confirmation), error, timestamps for each stage |
+| `import_documents` | Atlas documents | `import_id`, Atlas number and GUID, name, content hash, group names, `document_type_id`, page count, `include`, `duplicate_of_id`, `policy_document_id` (once built), build status |
+| `import_codes` | Atlas codes and their mapping | `import_id`, Atlas GUID, name, group names, description, quotation count, `target_type` (priority action, score, constraint, ignore, unmapped), proposed priority action fields (code, short name, full text, `default_priority_action_id`, `merge_into_import_code_id`), `priority_action_id` (the assessment's row, set at confirmation), `score_id`, `match_status` (matched, suggested, new, unmapped), `match_reason`, confirmed by and at |
+| `import_quotations` | Coded quotations | `import_id`, `import_document_id`, Atlas reference (`document:quotation`), GUID, start and end page, start and end index, text, comment, Atlas created/modified user and date, anchor tier, flags (JSON), status (pending, built, needs\_review, resolved, skipped), `extract_id` (once built) |
+| `import_code_quotation` | Codings | `import_code_id`, `import_quotation_id` |
+| `import_code_aliases` | Confirmed mappings reused across imports | normalised code name, `target_type`, `default_priority_action_id` (null means a new action), code, names, `score_id`, source import |
+| `import_document_group_aliases` | Confirmed document group to type pairs | normalised group name, `document_type_id`, source import |
+
+Staging rows are kept after completion. They are the provenance record: the original Atlas code names, including the 4.1 to 4.3 sub-levels that collapse on import, the comments, and who coded what.
+
+### Changes to existing tables
+
+| Table | Change | Why |
+| --- | --- | --- |
+| `extracts` | nullable `import_quotation_id` | Marks an extract as imported and links to provenance |
+| `policy_documents` | nullable `import_id` | Roll back. Lets the upload listener skip the automatic search. |
+| `scores` | nine rows replacing the old three, a `Constraint` row, `score` nullable, new `group` column | Sections 5.1, 5.2 |
+| `extracts` | whatever the extract model review decides | Section 5.6 |
+| `document_types` (new), `policy_documents.document_type_id` | document type | Section 5.5 |
+| `priority_actions` and the tables that reference it | per-assessment rows, `import_id` | Section 5.3 |
+
+`extracts.extract` stays `TEXT`: the longest coded Kenya quotation is 9,759 bytes against a 65,535-byte limit.
+
+## 10\. Implementation notes
+
+*   **Parser in PHP.** `ZipArchive`, `XMLReader` and `unpack` cover the zip, the XML and the PLUT binary. This keeps the parser in the Laravel code base and the Pest suite. No new Python.
+*   **Do not unpack the archive to disk.** Read entries by name. Stream PDFs straight into the media library.
+*   **Offsets are in characters, not bytes.** Use `mb_*` functions, as `PolicyDocumentAutoSearchForPriorityAction` does. The viewer slices with JavaScript string indices, which differ from code points for characters outside the Basic Multilingual Plane. This mismatch already exists for automatic extracts and is rare in policy text.
+*   **Untrusted input.** Validate entry names against the expected patterns. Cap entry sizes and counts. Parse XML with network access and external entities off. Only pass files with a PDF signature to the media library.
+*   **Do not store or display** the `pass` attribute on the project's `hermUnit` element.
+*   **Idempotent jobs.** A retried document job must not duplicate extracts: key on `import_quotation_id`.
+*   **Who can import.** Starting an import, confirming the mapping, completing and rolling back: the assessment's admins and platform admins. Working through the review queue: any member of the assessment. `assessment_user.is_admin` is the flag. Nothing in `app/` checks it yet (5.3).
+
+## 11\. Edge cases
+
+| Case | Handling |
+| --- | --- |
+| Uncoded quotation | Not imported. Counted. |
+| Quotation coded only with ignored codes | Not imported. Counted. |
+| Same PDF added to Atlas twice | One policy document. Quotations merged onto it. |
+| Two quotations with the same position and text after merging duplicates | Import once. Union of codes. |
+| Document with no coded quotations | Imported if ticked. No extracts. |
+| Quotation text empty or whitespace | Skipped. Listed in the report. |
+| Non-PDF document, or PDF with no PLUT file | Document and its quotations reported as unsupported. Rest of the import continues. |
+| Unsupported Atlas or PLUT version | Parse fails with a clear message. |
+| Overlapping quotations | Allowed. The viewer already nests highlights. |
+| Page with no extracted content on the platform (scanned page) | Quotations on it get `anchor_page_only`. |
+| Page count differs between Atlas and the platform | Document flagged. Its quotations get `anchor_page_only`. |
+| Project in another language | No effect on parsing. Auto-mapping by name will mostly produce amber or red until aliases exist. |
+| Atlas priority action code with no number, or a number outside 1 to 5 | Mapping cannot be confirmed until it has a valid code, given in the mapping screen or in Atlas. |
+| Two Atlas priority action codes with the same number | Mapping cannot be confirmed until one is renumbered or they are merged. |
+| Atlas priority action code with no quotations | Still becomes an action in the assessment: it was part of the code frame. |
+| Assessment's priority actions edited by hand before the import | Auto-mapping matches against the assessment's current list through each row's default link. Actions with no default link are offered as targets by name. |
+| Unused action that already has extracts, statements or themes | Cannot be removed in the mapping screen. Kept. |
+| Default list changed between two imports | Aliases pointing at a deleted default fall back to "new" and show amber. |
+
+## 12\. Acceptance criteria
+
+Using the Kenya project as the fixture:
+
+*   Parse reports 86 documents (85 distinct PDFs), 4,665 quotations, 2,678 coded, 29 codes, 5,653 codings.
+*   Recovered text equals the Atlas text for all 2,678 coded quotations. The CFRA workbook is usable as a test oracle here even though it is not an import source.
+*   The mapping screen cannot be confirmed while any code is red or amber-unconfirmed, and must be confirmed by a person when every code is green.
+*   A number-only match is never green and never pre-fills a default link.
+*   After mapping is confirmed, the assessment's priority actions are the 16 from the Kenya code frame, numbered as in Atlas except the two `CFS_` codes, which have the numbers given in mapping. Each sits under the recommendation of its leading number, so `5.1` and `5.3` are under recommendation 5. No other assessment's priority actions, keywords or extracts have changed.
+*   Keywords survive on every action that kept a default link, and are gone from removed actions.
+*   After build: every included document exists with its PDF and page content, and no automatic extracts were created.
+*   Blocking flags raised: 6 `score_conflict`, 8 `no_priority_action`, 5 `score_and_constraint`. The 60 quotations with no score raise no flag and import unscored.
+*   418 extracts carry the `Constraint` score after build, before any review item is resolved.
+*   Every imported document has the document type mapped from its Atlas group: 38, 29 and 19 documents across Kenya's three groups, less the duplicate PDF.
+*   A member who is not an assessment admin cannot start an import, confirm the mapping or roll back.
+*   After review: 2,678 minus skipped quotations exist as extracts, each with the Atlas text, priority actions belonging to this assessment only, and at most one score.
+*   Score counts after collapse match Atlas: 302 codings at level 4 (45 + 30 + 53 + 174) before conflict resolution.
+*   Rolling back leaves the assessment with no trace of the import, including its priority action list and keywords as they were before mapping was confirmed.
+*   A second import of the same project, after the first is confirmed, shows every code green from aliases.
+
+## 13\. Risks and open questions
+
+### Risks
+
+| Risk | Consequence | Mitigation |
+| --- | --- | --- |
+| PLUT format validated on one project, one Atlas version (Windows 26.1) | Other versions, or Atlas for Mac, may store text differently | Get at least two more project files before finishing the parser: Senegal, and one from a different version or platform. Version gate. Fallback route below. |
+| No Senegal `.atlasti` file to hand | Only the codebook CSVs and workbooks are in the shared folder | Request the project file. |
+| Anchoring rate lower than the prototype on other document sets | More non-blocking review items | Text and page are always correct regardless. Bulk accept. Benchmark on the full set. |
+| Per-assessment priority actions is a wide change (5.3) | Touches about 60 files and every table that references a priority action. Delays the mapping screen. | Parser and staging do not depend on it and go first. Existing data need not survive, which removes most of the migration risk. |
+| Assessments number the same action under different recommendations | Recommendation-level results not like for like across assessments | Accepted. The mapping screen shows the notice. Teams manage their own numbering. |
+| The extract model review (5.6) takes long, or changes the extract model substantially | The build step, review queue and sections 7 and 8 wait or are reworked | Start the review now. Parser, staging, per-assessment priority actions and the mapping screen do not depend on it. |
+| Name matching against the default list is weaker than expected | More amber rows per import | Every row is confirmed by a person anyway. Aliases make repeat code frames green. |
+| Upload size | Failed uploads | Chunked upload. Artisan route first. |
+
+**Fallback if a project has no usable PLUT data:** ask the Atlas user for a QDPX (REFI-QDA) export of the same project. It is an open standard and should carry quotation text positions. It has not been tested here. A quotation export to Excel is a weaker fallback: the Kenya workbook showed Excel turning IDs such as `1:30` into times.
+
+### Open questions
+
+1.  Aggregation questions listed in `docs/CFS Policy Tracking Scoring System.md`, including whether results are per policy instrument. Left until they are discussed with the team. They do not block the import.
+2.  The contents of the document type list. (5.5)
+3.  The outcome of the extract model review. (5.6)
+
+### Resolved 2026-11-30
+
+| Question | Answer | Where |
+| --- | --- | --- |
+| May an assessment place an action under a different recommendation from its default? | The code's leading number decides. Shown in mapping. The user confirms or edits in Atlas. | 5.3, 6.3 |
+| `Constraint` as a score category or a flag? | Score category with no value. | 5.2 |
+| Default list, and the duplicate 4.4? | The 22 published actions. 4.4 and 4.5 merged. | 5.3 |
+| How do old three-level scores translate? | They do not. Existing data will be reassessed. Assume none survives. | 5.1, 5.3 |
+| Cross-page: schema change or fallback? | Decided by a review of how extracts are managed, done before the import is built. No interim handling. | 5.6, 7 |
+| One global list of document types? | Yes. | 5.5 |
+| Group field on `scores`? | Yes. | 5.1 |
+| Document groups as a document type field? | Yes. | 5.5, 6.3 |
+| Who may start an import? | Assessment admins and platform admins, after the assessment is created and its admin assigned. | 6.1, 10 |
+| Does `no_score` need resolving? | No. Unscored is fine. | 8 |
+| Doc 1 and Doc 2 disagree on deductions for the summary | Resolved in `docs/CFS Policy Tracking Scoring System.md`. | scope |
+| Remove unused default actions on import? | Yes, by default. | 6.3 |
+| Why was `assessment_priority_action` removed? | Simplicity, when one list was assumed. No longer applies. | 5.3 |
+| Any output comparing assessments at priority action level? | No. The default link is kept anyway. | 5.3 |
+| Who edits an assessment's priority actions? | Its assessment admins. | 5.3 |
+| Should Kenya's two `CFS_` codes become priority actions? | Decided per import in the mapping step. They need a number. | 6.3 |
+
+## 14\. Suggested delivery order
+
+1.  **Parser and staging.** Artisan command, staging tables, PLUT reader, import report. Testable on Kenya with no UI. Does not depend on 5.3.
+2.  **Per-assessment priority actions** (5.3). Tables, data migration, creation hook, scoping of every query, Setup screen, admin default list. Deliverable on its own.
+3.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix.
+4.  **Extract model review** (5.6), and the changes it leads to. Can run alongside steps 1 to 3 and 5. Must finish before step 6.
+5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
+6.  **Build.** Document creation, anchoring, extract creation including cross-page quotations as the review decides, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents.
+7.  **Review queue.**
+8.  **Browser upload** with chunking.
+9.  **Second project.** Run Senegal or another project end to end and adjust.
+
+## Appendix A: PLUT file layout
+
+All integers little-endian. Lengths are in 1/1000 of a PDF point.
+
+File header, 12 bytes:
+
+| Offset | Type | Value |
+| --- | --- | --- |
+| 0 | 4 bytes | `PLUT` |
+| 4 | uint16 | 12 |
+| 6 | uint16 | 3 |
+| 8 | uint32 | 1000 (units per point) |
+
+Then one block per page, in page order:
+
+| Offset in block | Type | Meaning |
+| --- | --- | --- |
+| 0 | int32 | Block length in bytes. -1 on the last page. |
+| 4 | uint16 | Header length (38) |
+| 6 | uint16 | Page number, 1-based |
+| 8 | int32 × 2 | Origin x, y |
+| 16 | int32 × 2 | Page width, height |
+| 24 | uint16 | Rotation (0 in every Kenya page) |
+| 26 | uint32 | `n`: number of characters |
+| 30 | uint32 | `a`: number of additional rectangles |
+| 34 | uint32 | `tlen`: text length in bytes |
+| 38 | 16 bytes × `n` | One rectangle per character: x, y, width, height as int32 |
+| then | 16 bytes × `a` | Additional rectangles |
+| then | `tlen` bytes | Page text, UTF-8, lines separated by CRLF |
+| then | 0 or 1 byte | Padding to an even block length |
+
+Reference parser (Python, as used for the validation in section 3):
+
+```python
+import struct
+
+def parse_plut(b: bytes) -> dict[int, str]:
+    """Return {page_number: page_text} from an Atlas.ti PLUT attachment."""
+    assert b[:4] == b"PLUT"
+    pos, pages = 12, {}
+    while pos < len(b):
+        blen, hlen, page = struct.unpack_from("<iHH", b, pos)
+        n, a, tlen = struct.unpack_from("<III", b, pos + 26)
+        start = pos + hlen + (n + a) * 16
+        pages[page] = b[start:start + tlen].decode("utf-8")
+        if blen <= 0:
+            break
+        pos += blen
+    return pages
+
+def quotation_text(pages, s_page, e_page, s_index, e_index) -> str:
+    if s_page == e_page:
+        return pages[s_page][s_index - 1:e_index]
+    middle = "".join(pages[p] for p in range(s_page + 1, e_page))
+    return pages[s_page][s_index - 1:] + middle + pages[e_page][:e_index]
+```
+
+Linking a document to its PLUT file: `document@medium` → `medium@content` gives the `cnt_…` folder, which holds both `content` (the PDF) and the `a_…` PLUT file.
+
+The character rectangles are not used by this spec. They would allow highlighting on the PDF itself if the platform ever renders PDFs directly.
