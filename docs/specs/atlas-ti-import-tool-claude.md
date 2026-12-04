@@ -1,6 +1,6 @@
 # Atlas.ti import tool: draft spec
 
-*   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13).
+*   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13). Revised 2026-12-03: the extract model decision (cross-page extracts through a nullable `end_page_number`, offsets stay per page) and a source-independent design (a core plus one source adapter per tool, Atlas.ti first) are applied. See sections 4.1, 5.6, 7, 9 and 14.
 *   **Branch:** `importer`
 *   **Reference project:** `documents/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti` (ATLAS.ti for Windows 26.1.2, file format 26.0.102)
 *   **Scoring references:** `docs/CFS Policy Tracking Scoring System.md` (the agreed scoring system, including aggregation), which draws on `documents/Scoring System Doc 1.docx` and `documents/Scoring System Doc 2.docx`
@@ -10,6 +10,8 @@
 Bring the results of assessments already carried out in Atlas.ti into the platform, so that a previously coded assessment appears as a normal assessment: policy documents, extracts, priority actions and scores.
 
 One import = one Atlas.ti project file = one assessment.
+
+The import is built as a source-independent core with one source adapter per tool (section 4.1). Atlas.ti is the only adapter in scope now: it is the only tool the ICRAF teams use. Other computer-assisted qualitative data analysis (CAQDAS) tools can be added later as further adapters.
 
 ### In scope
 
@@ -27,6 +29,7 @@ One import = one Atlas.ti project file = one assessment.
 *   Non-PDF documents in an Atlas project (Word, text, audio, images).
 *   Projects whose documents are linked rather than embedded.
 *   Exporting from the platform back to Atlas.ti.
+*   Source adapters for tools other than Atlas.ti. The core is designed so that one can be added (4.1), but none is built or tested.
 *   Atlas memos, networks and code-to-code links. The Kenya project has none.
 
 ## 2\. Decisions already made
@@ -46,8 +49,9 @@ One import = one Atlas.ti project file = one assessment.
 | Unscored quotations | Acceptable. A priority action with no score imports as an unscored extract and needs no attention. |
 | Document type | Becomes a field on policy documents, filled from Atlas document groups. One global list of types. See 5.5. |
 | Who imports | Assessment admins, and platform admins. The assessment is created and an admin assigned first. |
-| Extract model | How extracts are stored is reviewed before the import is built, with the aim of managing them more as Atlas does. That review decides how cross-page quotations are represented. See 5.6 and section 7. |
+| Extract model | Decided 2026-12-03: an extract keeps `page_number` and `start_offset` for its first page and gains a nullable `end_page_number`, with `end_offset` on that page. Offsets stay relative to one page's markdown, so a change in text extraction can only shift positions within a page. One score per extract and overlapping quotations are still open. See 5.6 and section 7. |
 | Priority action mapping | Confirmed by a person per import. The Atlas code frame becomes the assessment's priority action list. It is not forced onto a global list. |
+| Sources | Atlas.ti only for now. The import is a source-independent core plus one adapter per tool (4.1). Other tools are added when a team asks for one and supplies a sample project. |
 
 ## 3\. What an `.atlasti` file contains
 
@@ -132,6 +136,41 @@ How the 2,678 coded quotations are coded:
 | Uncoded search terms, themes, statements | none | Atlas has no equivalent. |
 
 Imported extracts are stored as `automatic = false`, `verified = true`: they are human-coded.
+
+### 4.1 Source-independent core and source adapters
+
+Only the first of three layers depends on Atlas.ti.
+
+| Layer | Content | Depends on the source tool? |
+| --- | --- | --- |
+| Prerequisites | Cross-page extracts (5.6), score scale (5.1, 5.2), per-assessment priority actions (5.3), document type (5.5), assessment admin policy, `verifiedExtracts` fix (5.4) | No |
+| Core | Import state machine and jobs, staging tables (9), code mapping and aliases (6.3), anchoring service (7), build, review queue (8), roll back (6.6), artisan command and upload | No |
+| Source adapter | Reads one file format and produces the normalised project below | Yes. Atlas.ti is the first and only adapter. |
+
+**Adapter contract.** An adapter checks that it supports a file and version, parses it, and returns a normalised project. It does not write to the platform's own tables.
+
+```php
+interface ProjectParser
+{
+    public function supports(string $path): bool;         // format and version gate
+    public function parse(string $path): ParsedProject;   // normalised, source-neutral
+    public function openDocument(ParsedDocument $d);      // stream of the original PDF
+}
+```
+
+`ParsedProject` carries:
+
+*   Project: source id, source version, name.
+*   Documents: source reference and id, name, groups, page count, content hash, optionally the text of each page.
+*   Codes: source id, name, groups, description.
+*   Quotations: document, start page, end page, optional start and end character index, text, comment, author, dates, and the source's own position in `source_position` (JSON).
+*   Codings: which codes are applied to which quotations.
+
+**What an adapter may not assume the core has.** Page numbers are the common ground. Character indexes and whole-page text are optional, because another tool may store positions in a different form (for example, page and rectangle). If a source gives positions but no quotation text, the adapter must recover the text itself. The anchoring service only matches text to the platform's page content. It never reads source positions.
+
+**One adapter now.** Do not build a plug-in system. One interface, one registry and one implementation are enough. Review the interface when the second adapter is written. Source-specific details go in `source_position` and the staging JSON columns rather than in new columns.
+
+**Naming.** Staging columns and screens use "source", not "Atlas", except in the Atlas.ti adapter itself. The patterns used to classify codes (`<n>.<n>_…`, `APIIS <value>_…`, 6.3) are a team's naming habit, not an Atlas.ti feature, and belong in a replaceable classifier.
 
 ## 5\. Prerequisites outside the importer
 
@@ -261,16 +300,27 @@ Policy documents have no type today. Atlas projects group documents by instrumen
 
 ### 5.6 Extract model review
 
-Decided: how extracts are stored is reviewed, and any resulting change made, before the import is built. The aim is to manage extracts more as Atlas manages quotations.
+Reviewed 2026-12-03. The cross-page question is decided. Two further points are still open and should be settled together with it, so that `extracts` changes once.
 
-What the import needs the review to settle:
+The review covered four points:
 
-*   **Cross-page spans.** An extract belongs to one page today. 300 of Kenya's 2,678 coded quotations (11%) span pages.
-*   **What a position is.** Extracts are offsets into per-page markdown. Atlas stores positions against the PDF's own text. Section 7 exists only to bridge the two.
-*   **One score per extract.** Atlas allows any number of codes on a quotation. The platform allows many priority actions and one score. A quotation with two actions and two scores cannot say which score goes with which action (section 8).
-*   **Overlapping and nested quotations.** Allowed in Atlas. The viewer nests highlights today.
+*   **Cross-page spans. Decided.** An extract belonged to one page. 300 of Kenya's 2,678 coded quotations (11%) span pages. `extracts` gains a nullable `end_page_number`. `page_number` and `start_offset` locate the start, `end_page_number` and `end_offset` the end. A null `end_page_number` means a single-page extract and behaves as today. Offsets stay relative to one page's markdown.
+    *   Rejected: document-wide offsets. A change in text extraction (a new pymupdf4llm version, OCR settings) would then shift every later extract. With per-page offsets the effect is confined to one page. Also rejected: a table of segments per extract. It is not needed while an extract is one contiguous range, and it can be derived from this model later.
+    *   Code that changes:
+        *   Migration: nullable `end_page_number` on `extracts`. Existing rows need no data change.
+        *   `ExtractRequest`: `end_page_number` is nullable, an integer, and not less than `page_number`. On one page, `end_offset` must be greater than `start_offset`. Also replace `authorize()`, which returns true (see 10).
+        *   `PolicyDocumentController`: include `end_page_number` in the extract JSON.
+        *   `resources/js/composables/extracts.ts` (`confirmExtract`): find the start and end pages from the start and end of the selection. Convert each offset against its own page's character map. Today only the start page is looked up, so a selection across pages is stored with wrong offsets. This is an existing defect.
+        *   `resources/js/components/Assessment.vue` (`renderPageContent`): for each page, apply the extract from its start offset to the end of the page (first page), over the whole page (middle pages), or from the top to `end_offset` (last page). Filter extracts by page overlap, not `page_number ===`. Include the page in list keys in `ExtractsSidebar.vue`.
+        *   `Extract` model: a helper for "extracts overlapping page N". The global ordering by `page_number`, `start_offset` stays.
+        *   Display and exports (`ExtractTable`, `ExtractForm`, `ExtractExport`, `ExtractByRecommendationSheet`): show a page range such as "12–13".
+        *   Automatic search is unchanged. It only creates single-page extracts.
+        *   Tests: `ExtractControllerTest`, `ExtractTest`, and a viewer test for a selection across two and three pages.
+*   **What a position is. Decided.** Extracts stay offsets into per-page markdown, anchored by page number. The page is exact, so only the position inside a page depends on matching. Atlas stores positions against the PDF's own text. Section 7 exists only to bridge the two.
+*   **One score per extract. Open.** Atlas allows any number of codes on a quotation. The platform allows many priority actions and one score. A quotation with two actions and two scores cannot say which score goes with which action (section 8).
+*   **Overlapping and nested quotations. Open.** Allowed in Atlas. The viewer nests highlights today.
 
-The parser and staging tables (delivery step 1) do not write extracts and do not wait for the review. The build step does. Sections 7 and 8 describe the import against the current extract model and will need revising once the review concludes.
+The parser and staging tables (delivery step 1) do not write extracts and do not wait for the review. The build step does, and it depends on the cross-page change above. Sections 7 and 8 describe the import against the model with `end_page_number`. They are revised again only if the two open points change `extracts`.
 
 ## 6\. Import workflow
 
@@ -302,9 +352,9 @@ upload -> parse -> [1. confirm mapping] -> build -> [2. review] -> complete
 
 ### 6.2 Parse (automatic)
 
-*   Check it is a zip with a `project.aprx`. Check the format version and PLUT header against the supported list. Unknown versions fail with a clear message rather than guessing.
+*   Done by the source adapter (4.1). For Atlas.ti: check it is a zip with a `project.aprx`, and check the format version and PLUT header against the supported list. Unknown versions fail with a clear message rather than guessing.
 *   Read documents, quotations, codes, code groups, document groups, links and comments into staging tables (section 9).
-*   Recover quotation text for every coded quotation from PLUT.
+*   Atlas.ti adapter: recover quotation text for every coded quotation from PLUT, and keep each page's text in `import_document_pages`.
 *   Detect duplicate documents by content hash.
 *   Produce the import report: counts as in section 3, plus anything unsupported (non-PDF documents, quotations with no text).
 *   Run auto-mapping (6.3) and move to `awaiting_mapping`.
@@ -325,7 +375,7 @@ Target is one of:
 *   `Constraint`, which is one of the scores
 *   ignore: the code is dropped, and quotations still import if they have other mapped codes
 
-Type is inferred from the name pattern (`<n>.<n>_…` or `CFS_…` for priority actions, `APIIS <value>_…` for scores in Kenya) and from code group membership. The user can override it.
+Type is inferred from the name pattern (`<n>.<n>_…` or `CFS_…` for priority actions, `APIIS <value>_…` for scores in Kenya) and from code group membership. The user can override it. The inference is a replaceable classifier (4.1): these patterns are one team's naming habits, not a property of Atlas.ti.
 
 ##### Priority action codes
 
@@ -447,14 +497,18 @@ The extract's `extract` text is always the Atlas text, whatever the tier. A weak
 
 ### Cross-page quotations
 
-11% of Kenya's coded quotations span pages. An extract belongs to one page today.
+11% of Kenya's coded quotations span pages, 10 of them three or more. Decided (5.6): an extract keeps `page_number` and `start_offset` for its first page and gains a nullable `end_page_number`, with `end_offset` on that page. `end_page_number` is null for a single-page extract.
 
-How cross-page quotations are represented is decided by the extract model review (5.6), which happens before the build step is written. There is no interim handling.
-
-*   Staging keeps every quotation's Atlas start and end page and character positions, whatever the review decides.
-*   **One option for the review:** a nullable `extracts.end_page_number`, with `start_offset` on `page_number` and `end_offset` on `end_page_number`, and the viewer's `renderPageContent` (`resources/js/components/Assessment.vue`) highlighting across the pages in between.
-*   Each page segment is anchored separately. A short segment at a page edge that cannot be found is dropped from the highlight without a flag: it is usually a running header, footer or page number, which the platform's markdown excludes.
+*   A page segment is the part of a quotation on one page. The first segment runs from its start to the end of the page. Middle pages are whole. The last segment runs from the top of its page to the end. Each segment is anchored separately, by the method above.
+*   `start_offset` comes from the first segment and `end_offset` from the last. Middle pages need no offsets.
+*   A short segment at a page edge that cannot be found is dropped from the highlight without a flag: it is usually a running header, footer or page number, which the platform's markdown excludes. If the first or last segment cannot be found, the tier follows the remaining segments. If none is found, `anchor_page_only` applies.
+*   Staging keeps every quotation's source start and end page and positions, and the source's page text where the adapter provides it (section 9), so anchoring can be run again without the original file.
 *   The stored text has running headers and footers removed from page joins where they can be identified.
+*   Viewer, API, validation and exports: see 5.6.
+
+### Possible improvement: page-level alignment
+
+The method above matches each quotation's text on its own. A later improvement is to align a source page's text with the platform's page markdown once, which gives a position map for every quotation on that page. It copes better with repeated phrases and with line breaks. Benchmark it on the Kenya set before building it. It cannot recover text that the platform's markdown does not contain (table pages treated as pictures, headers and footers). That limit is the reason 100% mapping cannot be guaranteed.
 
 ### Prototype result
 
@@ -507,13 +561,16 @@ The extract already exists. The flag asks for a look.
 
 | Table | Purpose | Main columns |
 | --- | --- | --- |
-| `imports` | One row per import | `assessment_id`, `user_id`, `status`, `source_format`, original filename, stored path, project GUID, content hash, Atlas version, report (JSON), priority action snapshot (JSON, taken at mapping confirmation), error, timestamps for each stage |
-| `import_documents` | Atlas documents | `import_id`, Atlas number and GUID, name, content hash, group names, `document_type_id`, page count, `include`, `duplicate_of_id`, `policy_document_id` (once built), build status |
-| `import_codes` | Atlas codes and their mapping | `import_id`, Atlas GUID, name, group names, description, quotation count, `target_type` (priority action, score, constraint, ignore, unmapped), proposed priority action fields (code, short name, full text, `default_priority_action_id`, `merge_into_import_code_id`), `priority_action_id` (the assessment's row, set at confirmation), `score_id`, `match_status` (matched, suggested, new, unmapped), `match_reason`, confirmed by and at |
-| `import_quotations` | Coded quotations | `import_id`, `import_document_id`, Atlas reference (`document:quotation`), GUID, start and end page, start and end index, text, comment, Atlas created/modified user and date, anchor tier, flags (JSON), status (pending, built, needs\_review, resolved, skipped), `extract_id` (once built) |
+| `imports` | One row per import | `assessment_id`, `user_id`, `status`, `source_format` (`atlasti` for now), original filename, stored path, source project id, content hash, source version, report (JSON), priority action snapshot (JSON, taken at mapping confirmation), error, timestamps for each stage |
+| `import_documents` | Source documents | `import_id`, `source_ref` and `source_guid`, name, content hash, group names, `document_type_id`, page count, `include`, `duplicate_of_id`, `policy_document_id` (once built), build status |
+| `import_codes` | Source codes and their mapping | `import_id`, source GUID, name, group names, description, quotation count, `target_type` (priority action, score, constraint, ignore, unmapped), proposed priority action fields (code, short name, full text, `default_priority_action_id`, `merge_into_import_code_id`), `priority_action_id` (the assessment's row, set at confirmation), `score_id`, `match_status` (matched, suggested, new, unmapped), `match_reason`, confirmed by and at |
+| `import_quotations` | Coded quotations | `import_id`, `import_document_id`, `source_ref` (for Atlas, `document:quotation`), `source_guid`, `start_page`, `end_page`, nullable `start_index` and `end_index`, `source_position` (JSON: the source's own position), text, comment, source author, created and modified dates, anchor tier, flags (JSON), status (pending, built, needs\_review, resolved, skipped), `extract_id` (once built) |
+| `import_document_pages` | The source's text for each page, where the adapter provides it | `import_document_id`, `page_number`, nullable `source_text` |
 | `import_code_quotation` | Codings | `import_code_id`, `import_quotation_id` |
 | `import_code_aliases` | Confirmed mappings reused across imports | normalised code name, `target_type`, `default_priority_action_id` (null means a new action), code, names, `score_id`, source import |
 | `import_document_group_aliases` | Confirmed document group to type pairs | normalised group name, `document_type_id`, source import |
+
+Page numbers are the only position every source can be expected to give. Character indexes and page text are optional, and the anchoring service works from the quotation text and page number alone (4.1, 7). `import_document_pages` is kept so anchoring can be run again, or improved (7), without the original project file.
 
 Staging rows are kept after completion. They are the provenance record: the original Atlas code names, including the 4.1 to 4.3 sub-levels that collapse on import, the comments, and who coded what.
 
@@ -524,7 +581,7 @@ Staging rows are kept after completion. They are the provenance record: the orig
 | `extracts` | nullable `import_quotation_id` | Marks an extract as imported and links to provenance |
 | `policy_documents` | nullable `import_id` | Roll back. Lets the upload listener skip the automatic search. |
 | `scores` | nine rows replacing the old three, a `Constraint` row, `score` nullable, new `group` column | Sections 5.1, 5.2 |
-| `extracts` | whatever the extract model review decides | Section 5.6 |
+| `extracts` | nullable `end_page_number` | Section 5.6 |
 | `document_types` (new), `policy_documents.document_type_id` | document type | Section 5.5 |
 | `priority_actions` and the tables that reference it | per-assessment rows, `import_id` | Section 5.3 |
 
@@ -532,7 +589,7 @@ Staging rows are kept after completion. They are the provenance record: the orig
 
 ## 10\. Implementation notes
 
-*   **Parser in PHP.** `ZipArchive`, `XMLReader` and `unpack` cover the zip, the XML and the PLUT binary. This keeps the parser in the Laravel code base and the Pest suite. No new Python.
+*   **Atlas.ti adapter in PHP.** The core does not depend on how an adapter is written. `ZipArchive`, `XMLReader` and `unpack` cover the zip, the XML and the PLUT binary. This keeps the parser in the Laravel code base and the Pest suite. No new Python.
 *   **Do not unpack the archive to disk.** Read entries by name. Stream PDFs straight into the media library.
 *   **Offsets are in characters, not bytes.** Use `mb_*` functions, as `PolicyDocumentAutoSearchForPriorityAction` does. The viewer slices with JavaScript string indices, which differ from code points for characters outside the Basic Multilingual Plane. This mismatch already exists for automatic extracts and is rare in policy text.
 *   **Untrusted input.** Validate entry names against the expected patterns. Cap entry sizes and counts. Parse XML with network access and external entities off. Only pass files with a PDF signature to the media library.
@@ -553,6 +610,8 @@ Staging rows are kept after completion. They are the provenance record: the orig
 | Non-PDF document, or PDF with no PLUT file | Document and its quotations reported as unsupported. Rest of the import continues. |
 | Unsupported Atlas or PLUT version | Parse fails with a clear message. |
 | Overlapping quotations | Allowed. The viewer already nests highlights. |
+| Cross-page quotation | One extract with `end_page_number`. Each page segment is anchored separately (7). |
+| Source gives no quotation text | The adapter must recover it. If it cannot, the quotation is reported as unsupported. |
 | Page with no extracted content on the platform (scanned page) | Quotations on it get `anchor_page_only`. |
 | Page count differs between Atlas and the platform | Document flagged. Its quotations get `anchor_page_only`. |
 | Project in another language | No effect on parsing. Auto-mapping by name will mostly produce amber or red until aliases exist. |
@@ -578,6 +637,7 @@ Using the Kenya project as the fixture:
 *   418 extracts carry the `Constraint` score after build, before any review item is resolved.
 *   Every imported document has the document type mapped from its Atlas group: 38, 29 and 19 documents across Kenya's three groups, less the duplicate PDF.
 *   A member who is not an assessment admin cannot start an import, confirm the mapping or roll back.
+*   After build, the 300 cross-page quotations exist as extracts with `end_page_number` set and the Atlas text. Single-page extracts have `end_page_number` null. In the viewer, a cross-page extract is highlighted from its start on the first page to its end on the last page, including whole middle pages.
 *   After review: 2,678 minus skipped quotations exist as extracts, each with the Atlas text, priority actions belonging to this assessment only, and at most one score.
 *   Score counts after collapse match Atlas: 302 codings at level 4 (45 + 30 + 53 + 174) before conflict resolution.
 *   Rolling back leaves the assessment with no trace of the import, including its priority action list and keywords as they were before mapping was confirmed.
@@ -594,7 +654,8 @@ Using the Kenya project as the fixture:
 | Anchoring rate lower than the prototype on other document sets | More non-blocking review items | Text and page are always correct regardless. Bulk accept. Benchmark on the full set. |
 | Per-assessment priority actions is a wide change (5.3) | Touches about 60 files and every table that references a priority action. Delays the mapping screen. | Parser and staging do not depend on it and go first. Existing data need not survive, which removes most of the migration risk. |
 | Assessments number the same action under different recommendations | Recommendation-level results not like for like across assessments | Accepted. The mapping screen shows the notice. Teams manage their own numbering. |
-| The extract model review (5.6) takes long, or changes the extract model substantially | The build step, review queue and sections 7 and 8 wait or are reworked | Start the review now. Parser, staging, per-assessment priority actions and the mapping screen do not depend on it. |
+| The two open extract model questions (one score per extract, overlap) are settled after the cross-page change | A second change to `extracts` | Settle them together with the cross-page change. Parser, staging, per-assessment priority actions and the mapping screen do not depend on it. |
+| Only one adapter exists | The adapter interface may fit Atlas.ti too closely | Keep source-specific detail in `source_position` and JSON columns. Review the interface when a second adapter is written. |
 | Name matching against the default list is weaker than expected | More amber rows per import | Every row is confirmed by a person anyway. Aliases make repeat code frames green. |
 | Upload size | Failed uploads | Chunked upload. Artisan route first. |
 
@@ -604,7 +665,7 @@ Using the Kenya project as the fixture:
 
 1.  Aggregation questions listed in `docs/CFS Policy Tracking Scoring System.md`, including whether results are per policy instrument. Left until they are discussed with the team. They do not block the import.
 2.  The contents of the document type list. (5.5)
-3.  The outcome of the extract model review. (5.6)
+3.  Extract model: one score per extract, and overlapping quotations. (5.6) Cross-page is decided.
 
 ### Resolved 2026-11-30
 
@@ -614,7 +675,7 @@ Using the Kenya project as the fixture:
 | `Constraint` as a score category or a flag? | Score category with no value. | 5.2 |
 | Default list, and the duplicate 4.4? | The 22 published actions. 4.4 and 4.5 merged. | 5.3 |
 | How do old three-level scores translate? | They do not. Existing data will be reassessed. Assume none survives. | 5.1, 5.3 |
-| Cross-page: schema change or fallback? | Decided by a review of how extracts are managed, done before the import is built. No interim handling. | 5.6, 7 |
+| Cross-page: schema change or fallback? | Schema change, decided 2026-12-03: nullable `extracts.end_page_number`. Offsets stay per page. | 5.6, 7 |
 | One global list of document types? | Yes. | 5.5 |
 | Group field on `scores`? | Yes. | 5.1 |
 | Document groups as a document type field? | Yes. | 5.5, 6.3 |
@@ -629,15 +690,15 @@ Using the Kenya project as the fixture:
 
 ## 14\. Suggested delivery order
 
-1.  **Parser and staging.** Artisan command, staging tables, PLUT reader, import report. Testable on Kenya with no UI. Does not depend on 5.3.
+1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6.
 2.  **Per-assessment priority actions** (5.3). Tables, data migration, creation hook, scoping of every query, Setup screen, admin default list. Deliverable on its own.
-3.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix.
-4.  **Extract model review** (5.6), and the changes it leads to. Can run alongside steps 1 to 3 and 5. Must finish before step 6.
+3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. Settle the two open extract questions (one score per extract, overlap) at the same time. Must finish before step 6.
+4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
 5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
-6.  **Build.** Document creation, anchoring, extract creation including cross-page quotations as the review decides, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents.
+6.  **Build.** Document creation, the anchoring service (independent of the source), extract creation including cross-page quotations, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents.
 7.  **Review queue.**
 8.  **Browser upload** with chunking.
-9.  **Second project.** Run Senegal or another project end to end and adjust.
+9.  **Second project.** Run Senegal or another project end to end and adjust. Add a second adapter only when a team asks for it and supplies a sample project, then review the adapter interface.
 
 ## Appendix A: PLUT file layout
 
