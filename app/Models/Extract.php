@@ -41,6 +41,14 @@ class Extract extends Model
         return $this->belongsToThrough(Assessment::class, [PolicyDocument::class]);
     }
 
+    /**
+     * Whether the user may see or change this extract: a member of its assessment, or an admin.
+     */
+    public function isAccessibleBy(?User $user): bool
+    {
+        return (bool) $this->policyDocument?->isAccessibleBy($user);
+    }
+
     /** @return BelongsTo<PolicyDocument, $this> */
     public function policyDocument(): BelongsTo
     {

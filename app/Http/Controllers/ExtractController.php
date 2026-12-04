@@ -22,12 +22,7 @@ class ExtractController extends Controller
      */
     public function store(ExtractRequest $request): JsonResponse
     {
-
-        ray($request->all());
-
         $validated = $request->validated();
-
-        ray($validated);
 
         $extract = Extract::create($validated);
 
@@ -52,6 +47,8 @@ class ExtractController extends Controller
      */
     public function update(Request $request, Extract $extract): JsonResponse
     {
+        abort_unless($extract->isAccessibleBy($request->user()), 403);
+
         // check priority actions exist
         $validated = $request->validate([
             'verified' => 'boolean',
@@ -70,12 +67,9 @@ class ExtractController extends Controller
 
         $extract->save();
 
-        $priorityActions = $validated['priority_actions'];
-
-        if (! empty($priorityActions)) {
-            $extract->priorityActions()->sync($priorityActions);
-        } else {
-            $extract->priorityActions()->detach();
+        // Only touch the priority actions when the request includes them. An empty array clears them.
+        if (array_key_exists('priority_actions', $validated)) {
+            $extract->priorityActions()->sync($validated['priority_actions']);
         }
 
         return response()->json($extract, 200);
@@ -84,8 +78,10 @@ class ExtractController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Extract $extract)
+    public function destroy(Request $request, Extract $extract)
     {
+        abort_unless($extract->isAccessibleBy($request->user()), 403);
+
         $extract->delete();
 
         return response()->json(null, 204);
