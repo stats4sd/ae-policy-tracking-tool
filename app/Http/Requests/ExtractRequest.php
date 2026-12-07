@@ -33,6 +33,7 @@ class ExtractRequest extends FormRequest
         return [
             'policy_document_id' => 'required|integer|exists:policy_documents,id',
             'page_number' => 'required|integer|min:1',
+            'end_page_number' => 'nullable|integer|gte:page_number',
             'extract' => 'required|string',
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',

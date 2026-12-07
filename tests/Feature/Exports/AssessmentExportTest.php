@@ -1,9 +1,12 @@
 <?php
 
 use App\Exports\AssessmentDataExport\AssessmentExport;
+use App\Exports\AssessmentDataExport\AssessmentSummaryExport;
 use App\Exports\AssessmentDataExport\ExtractExport;
 use App\Exports\AssessmentDataExport\PolicyDocumentExport;
+use App\Exports\AssessmentDataExport\PriorityActionExport;
 use App\Exports\AssessmentDataExport\StatementExport;
+use App\Exports\AssessmentDataExport\ThemeExport;
 use App\Models\Assessment;
 use App\Models\Extract;
 use App\Models\PolicyDocument;
@@ -13,11 +16,19 @@ use App\Models\Statement;
 
 describe('AssessmentExport', function () {
 
-    it('has five sheets', function () {
+    it('has a sheet for the summary, documents, extracts, themes, statements and priority actions', function () {
         $assessment = Assessment::factory()->create();
         $export = new AssessmentExport($assessment);
 
-        expect($export->sheets())->toHaveCount(5);
+        expect($export->sheets())->toHaveCount(6)
+            ->and(array_map('get_class', $export->sheets()))->toBe([
+                AssessmentSummaryExport::class,
+                PolicyDocumentExport::class,
+                ExtractExport::class,
+                ThemeExport::class,
+                StatementExport::class,
+                PriorityActionExport::class,
+            ]);
     });
 
 });

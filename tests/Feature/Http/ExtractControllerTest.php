@@ -37,6 +37,54 @@ describe('POST /extracts', function () {
         ]);
     });
 
+    it('stores the end page of an extract that crosses pages', function () {
+        $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 9,
+                'end_page_number' => 10,
+                'extract' => 'Text from the end of page 9 and the start of page 10.',
+                'start_offset' => 1900,
+                'end_offset' => 40,
+                'color' => 'yellow',
+            ])
+            ->assertCreated()
+            ->assertJsonFragment(['page_number' => 9, 'end_page_number' => 10]);
+
+        $this->assertDatabaseHas('extracts', [
+            'policy_document_id' => $this->document->id,
+            'page_number' => 9,
+            'end_page_number' => 10,
+            'end_offset' => 40,
+        ]);
+    });
+
+    it('rejects an end page before the start page', function () {
+        $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 9,
+                'end_page_number' => 8,
+                'extract' => 'Text',
+                'start_offset' => 0,
+                'end_offset' => 4,
+                'color' => 'yellow',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('end_page_number');
+    });
+
+    it('formats the page range of an extract', function () {
+        $single = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9]);
+        $same = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9, 'end_page_number' => 9]);
+        $crossing = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9, 'end_page_number' => 10]);
+
+        expect($single->pageRange())->toBe('9')
+            ->and($same->pageRange())->toBe('9')
+            ->and($crossing->pageRange())->toBe('9–10')
+            ->and($crossing->endPage())->toBe(10);
+    });
+
     it('attaches priority actions to the new extract', function () {
         $priorityAction = PriorityAction::factory()->create();
 

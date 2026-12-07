@@ -199,7 +199,7 @@
                         currentExtract
                             ? currentExtract.extract
                             : currentSelection
-                              ? currentSelection.toString()
+                              ? selectedText(currentSelection)
                               : ""
                     }}"
                 </div>
@@ -427,6 +427,7 @@ const {
     extractPriorityActions,
     extractTypeId,
     confirmExtract,
+    selectedText,
     focusCurrentExtract,
     editExtract,
     saveExtract,
@@ -513,7 +514,16 @@ const renderPageContent = (page: DocumentPage): string => {
     const text = page.content || "";
 
     // Filter extracts and search matches for this page
-    const pageExtracts = filteredExtracts.value.filter(h => h.page_number === page.page_number);
+    // An extract can cross pages: it covers this page when the page lies between its first and last page.
+    const pageExtracts = filteredExtracts.value
+        .filter(h => h.page_number <= page.page_number && (h.end_page_number ?? h.page_number) >= page.page_number)
+        .map(h => ({
+            ...h,
+            // first page: from the start offset, later pages: from the top of the page
+            start_offset: h.page_number === page.page_number ? h.start_offset : 0,
+            // last page: to the end offset, earlier pages: to the end of the page
+            end_offset: (h.end_page_number ?? h.page_number) === page.page_number ? h.end_offset : text.length,
+        }));
     const pageSearchMatches = searchMatches.value.filter(m => m.page_number === page.page_number);
 
     const events: {
@@ -574,43 +584,79 @@ const renderPageContent = (page: DocumentPage): string => {
 
     let out = "";
     let p = 0;
-    const openStack: string[] = [];
+
+    // Open highlight and search spans. `open` is false while a span is closed at a paragraph break.
+    const openStack: { kind: "h" | "s"; html: string; open: boolean }[] = [];
 
     const closeTag = () => {
         const tag = openStack.pop();
-        if (tag) out += "</span>";
+        if (tag?.open) out += "</span>";
+    };
+
+    const openTag = (kind: "h" | "s", html: string) => {
+        reopenAll();
+        out += html;
+        openStack.push({ kind, html, open: true });
+    };
+
+    const reopenAll = () => {
+        for (const tag of openStack) {
+            if (!tag.open) {
+                out += tag.html;
+                tag.open = true;
+            }
+        }
+    };
+
+    // marked() turns each paragraph into its own block, so a span that stays open across a blank
+    // line would be cut off at the end of the first paragraph. Close the open spans before a
+    // line break and reopen them, with the same attributes, when text follows.
+    const emitText = (from: number, to: number) => {
+        const parts = text.slice(from, to).split(/(\n+)/);
+        let pos = from;
+        for (const part of parts) {
+            if (part === "") continue;
+            if (part.startsWith("\n")) {
+                for (let i = openStack.length - 1; i >= 0; i--) {
+                    if (openStack[i].open) {
+                        out += "</span>";
+                        openStack[i].open = false;
+                    }
+                }
+                out += part;
+            } else {
+                reopenAll();
+                out += `<span data-offset="${pos}">${escapeHtml(part)}</span>`;
+            }
+            pos += part.length;
+        }
     };
 
     for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         if (ev.pos > p) {
-            const chunk = text.slice(p, ev.pos);
-            if (chunk.length > 0) {
-                out += `<span data-offset="${p}">${escapeHtml(chunk)}</span>`;
-            }
+            emitText(p, ev.pos);
             p = ev.pos;
         }
 
         if (ev.kind === "h_start") {
-            out += `<span class="doc-extract cursor-pointer" style="background-color: ${ev.color}" data-extract-id="${ev.extractId}">`;
-            openStack.push("h");
+            openTag("h", `<span class="doc-extract cursor-pointer" style="background-color: ${ev.color}" data-extract-id="${ev.extractId}">`);
         } else if (ev.kind === "s_start") {
             const globalIdx = ev.globalSearchIndex ?? ev.id;
             const cls =
                 globalIdx === currentSearchIndex.value
                     ? "search-result search-current"
                     : "search-result";
-            out += `<span class="${cls}" data-search-index="${globalIdx}" style="background-color: rgba(173,216,230,0.6)">`;
-            openStack.push("s");
+            openTag("s", `<span class="${cls}" data-search-index="${globalIdx}" style="background-color: rgba(173,216,230,0.6)">`);
         } else if (ev.kind === "s_end") {
             while (openStack.length) {
-                const top = openStack[openStack.length - 1];
+                const top = openStack[openStack.length - 1].kind;
                 closeTag();
                 if (top === "s") break;
             }
         } else if (ev.kind === "h_end") {
             while (openStack.length) {
-                const top = openStack[openStack.length - 1];
+                const top = openStack[openStack.length - 1].kind;
                 closeTag();
                 if (top === "h") break;
             }
@@ -619,8 +665,7 @@ const renderPageContent = (page: DocumentPage): string => {
 
     // remaining tail
     if (p < text.length) {
-        const tail = text.slice(p);
-        out += `<span data-offset="${p}">${escapeHtml(tail)}</span>`;
+        emitText(p, text.length);
     }
 
     // close any remaining open tags
