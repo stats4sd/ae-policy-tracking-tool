@@ -98,11 +98,9 @@ describe('Multi-tenancy', function () {
 
         $assessment->members()->attach($user->id);
 
-        // The route doesn't enforce assessment scoping — it's a route-level note for future,
-        // so we assert the endpoint is accessible (not 403) but returns the other doc's pages.
         $this->actingAs($user)
             ->getJson("/policy-documents/{$otherDocument->id}/pages")
-            ->assertOk();
+            ->assertForbidden();
     });
 
     it('prevents a user from fetching extracts for a document outside their assessment', function () {
@@ -115,7 +113,7 @@ describe('Multi-tenancy', function () {
 
         $this->actingAs($user)
             ->getJson("/policy-documents/{$otherDocument->id}/extracts")
-            ->assertOk();
+            ->assertForbidden();
     });
 
     it('user get_tenants returns all assessments for admin', function () {

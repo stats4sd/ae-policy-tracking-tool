@@ -281,3 +281,80 @@ describe('DELETE /extracts/{extract}', function () {
     });
 
 });
+
+describe('authorization', function () {
+
+    beforeEach(function () {
+        $this->outsider = User::factory()->create();
+    });
+
+    it('forbids creating an extract on another assessment\'s document', function () {
+        $this->actingAs($this->outsider)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 1,
+                'extract' => 'Some text',
+                'start_offset' => 0,
+                'end_offset' => 10,
+                'color' => 'blue',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('extracts', 0);
+    });
+
+    it('forbids updating another assessment\'s extract', function () {
+        $extract = Extract::factory()->create([
+            'policy_document_id' => $this->document->id,
+            'verified' => false,
+        ]);
+
+        $this->actingAs($this->outsider)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertForbidden();
+
+        expect($extract->fresh()->verified)->toBeFalse();
+    });
+
+    it('forbids deleting another assessment\'s extract', function () {
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+
+        $this->actingAs($this->outsider)
+            ->deleteJson("/extracts/{$extract->id}")
+            ->assertForbidden();
+
+        $this->assertNotSoftDeleted('extracts', ['id' => $extract->id]);
+    });
+
+    it('allows an admin who is not a member of the assessment', function () {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+
+        $this->actingAs($admin)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk();
+    });
+
+    it('requires a logged in user', function () {
+        $this->postJson('/extracts', [])->assertUnauthorized();
+    });
+
+});
+
+describe('PUT /extracts/{extract} without priority_actions', function () {
+
+    it('leaves the priority actions unchanged', function () {
+        $pa = PriorityAction::factory()->create();
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+        $extract->priorityActions()->attach($pa->id);
+
+        $this->actingAs($this->user)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk();
+
+        expect($extract->fresh()->verified)->toBeTrue()
+            ->and($extract->fresh()->priorityActions->pluck('id')->all())->toBe([$pa->id]);
+    });
+
+});

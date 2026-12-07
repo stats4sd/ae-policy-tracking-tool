@@ -113,6 +113,27 @@ describe('PolicyDocument model', function () {
         expect($document->verifiedExtracts()->count())->toBe(2);
     });
 
+    it('verifiedExtracts does not count extracts that belong to other documents', function () {
+        $assessment = Assessment::factory()->create();
+        $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
+        $otherDocument = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
+
+        Extract::factory()->create([
+            'policy_document_id' => $document->id,
+            'automatic' => false,
+            'verified' => true,
+        ]);
+        // manual extracts on another document must not be counted against this one
+        Extract::factory()->count(3)->create([
+            'policy_document_id' => $otherDocument->id,
+            'automatic' => false,
+            'verified' => false,
+        ]);
+
+        expect($document->verifiedExtracts()->count())->toBe(1)
+            ->and($otherDocument->verifiedExtracts()->count())->toBe(3);
+    });
+
     it('belongs to an assessment', function () {
         $assessment = Assessment::factory()->create();
         $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
