@@ -4,6 +4,7 @@ namespace App\Exports\AssessmentDataExport;
 
 use App\Exports\ExportStyles;
 use App\Models\Assessment;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -19,11 +20,11 @@ class PolicyDocumentExport implements FromCollection, ShouldAutoSize, WithHeadin
     public function __construct(public Assessment $assessment) {}
 
     /**
-     * @return \Illuminate\Support\Collection
+     * @return Collection
      */
     public function collection()
     {
-        return $this->assessment->policyDocuments()->get();
+        return $this->assessment->policyDocuments()->with('documentType')->get();
     }
 
     public function map($row): array
@@ -32,6 +33,7 @@ class PolicyDocumentExport implements FromCollection, ShouldAutoSize, WithHeadin
             $this->assessment->id,
             $this->assessment->title,
             $row->name,
+            $row->documentType?->name,
             $row->comments,
             $row->extracts()->count(),
             $row->statements()->count(),
@@ -44,6 +46,7 @@ class PolicyDocumentExport implements FromCollection, ShouldAutoSize, WithHeadin
             'Assessment ID',
             'Assessment',
             'Name',
+            'Document Type',
             'Comments',
             '# Extracts',
             '# Statements',

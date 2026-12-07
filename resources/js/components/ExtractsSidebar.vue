@@ -58,9 +58,9 @@
                                 :key="priorityAction"
                                 class="mr-2"
                                 :class="
-                                    extract.score_id === 2
+                                    extract.score_group === 'perverse_incentive'
                                         ? 'font-bold text-red-600'
-                                        : extract.score_id === 3
+                                        : extract.score_group === 'going_beyond'
                                           ? 'font-bold text-green-600'
                                           : 'font-bold text-blue-600'
                                 "

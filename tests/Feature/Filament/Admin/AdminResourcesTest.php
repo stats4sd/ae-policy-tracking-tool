@@ -114,6 +114,7 @@ describe('Admin / ScoreResource', function () {
             ->callAction('create', data: [
                 'name' => 'Strong alignment',
                 'score' => 2,
+                'group' => 'alignment',
             ])
             ->assertHasNoFormErrors();
 
@@ -128,6 +129,7 @@ describe('Admin / ScoreResource', function () {
             ->callAction('create', data: [
                 'name' => null,
                 'score' => 1,
+                'group' => 'alignment',
             ])
             ->assertHasFormErrors(['name']);
     });
@@ -139,6 +141,7 @@ describe('Admin / ScoreResource', function () {
             ->callAction(TestAction::make('edit')->table($score), data: [
                 'name' => 'Updated Score Name',
                 'score' => 3,
+                'group' => 'alignment',
             ])
             ->assertHasNoFormErrors();
 
@@ -147,6 +150,22 @@ describe('Admin / ScoreResource', function () {
             'name' => 'Updated Score Name',
             'score' => 3,
         ]);
+    });
+
+});
+
+describe('Admin / ScoreResource (Constraint)', function () {
+
+    it('can create a score with no numeric value', function () {
+        livewire(ListScores::class)
+            ->callAction('create', data: [
+                'name' => 'Constraint',
+                'score' => null,
+                'group' => 'constraint',
+            ])
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('scores', ['name' => 'Constraint', 'score' => null, 'group' => 'constraint']);
     });
 
 });

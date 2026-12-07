@@ -108,7 +108,7 @@
                                             :options="
                                                 types?.map(
                                                     (type) => ({
-                                                        label: `( ${type.score} ) ${type.name}`,
+                                                        label: scoreLabel(type),
                                                         value: type.id,
                                                     }),
                                                 ) ?? []
@@ -241,7 +241,7 @@
                         :key="type.id"
                         :value="type.id"
                     >
-                        ({{ type.score }}) {{ type.name }}
+                        {{ scoreLabel(type) }}
                     </option>
                 </select>
                 <p v-else class="text-sm text-gray-500">Loading scores…</p>
@@ -432,7 +432,12 @@ const {
     editExtract,
     saveExtract,
     deleteExtract,
-} = useExtracts(documentId, contentContainer, documentPages);
+} = useExtracts(
+    documentId,
+    contentContainer,
+    documentPages,
+    (scoreId) => types.value?.find((type) => type.id === scoreId)?.group ?? null,
+);
 
 const {
     searchQuery,
@@ -763,9 +768,15 @@ const saveExtractEdits = async (): Promise<void> => {
 
 interface Score {
     id: number;
-    score: number;
+    score: number | null;
+    group: string | null;
+    description: string | null;
     name: string;
 }
+
+// Constraint has no numeric value, so it is shown by name only.
+const scoreLabel = (type: Score): string =>
+    type.score === null ? type.name : `(${type.score}) ${type.name}`;
 
 const types = ref<UnwrapRef<Score[]> | null>(null);
 

@@ -87,6 +87,16 @@ class Assessment extends Team implements HasName
         return $this->belongsToMany(User::class, 'assessment_user', 'assessment_id', 'user_id');
     }
 
+    /**
+     * Members flagged as assessment admins (`assessment_user.is_admin`).
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function admins(): BelongsToMany
+    {
+        return $this->members()->wherePivot('is_admin', true);
+    }
+
     public function getFilamentName(): string
     {
         return $this->title ?? $this->jurisdiction?->name ?? '';
