@@ -432,7 +432,12 @@ const {
     editExtract,
     saveExtract,
     deleteExtract,
-} = useExtracts(documentId, contentContainer, documentPages);
+} = useExtracts(
+    documentId,
+    contentContainer,
+    documentPages,
+    (scoreId) => types.value?.find((type) => type.id === scoreId)?.group ?? null,
+);
 
 const {
     searchQuery,

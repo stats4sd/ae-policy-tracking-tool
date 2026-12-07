@@ -34,7 +34,7 @@ export interface DocumentPage {
     content: string;
 }
 
-export function useExtracts(documentId: Ref<number, number>, contentContainer: Ref<HTMLElement | null>, documentPages: Ref<DocumentPage[]>) {
+export function useExtracts(documentId: Ref<number, number>, contentContainer: Ref<HTMLElement | null>, documentPages: Ref<DocumentPage[]>, scoreGroupOf: (scoreId: number | null) => string | null = () => null) {
     const extracts = ref<Extract[]>([]);
     const currentExtractId = ref<number | null>(null);
     const currentExtract: Ref<Extract> = ref<Extract>(null);
@@ -142,6 +142,8 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
 
         const newExtractWithId: Extract =
             await saveExtractToDatabase(newExtract);
+        // the server response has no score_group; the colour in the sidebar needs it straight away
+        newExtractWithId.score_group = scoreGroupOf(newExtractWithId.score_id ?? null);
         extracts.value.push(newExtractWithId);
 
         // resort extracts by page_number then start_offset
@@ -234,6 +236,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             search_terms_list: currentExtract.value.search_terms_list,
             priority_actions: extractPriorityActions.value,
             score_id: extractTypeId.value, // if the user is saving the extract, it is considered verified
+            score_group: scoreGroupOf(extractTypeId.value),
             verified: true,
         };
 
