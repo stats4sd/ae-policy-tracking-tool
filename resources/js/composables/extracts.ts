@@ -174,11 +174,14 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         prev.forEach((el) => el.classList.remove("extract-current"));
 
         if (!currentExtractId.value) return;
-        const sel = document.querySelector(
+        // An extract is rendered as several elements when it spans paragraphs or pages.
+        // Mark all of them, and scroll to the first.
+        const parts = document.querySelectorAll<HTMLElement>(
             `[data-extract-id="${currentExtractId.value}"]`,
-        ) as HTMLElement | null;
+        );
+        const sel = parts[0];
         if (!sel) return;
-        sel.classList.add("extract-current");
+        parts.forEach((el) => el.classList.add("extract-current"));
 
         if (!scrollToSelection(sel)) {
             // fallback: scroll the element into view normally
