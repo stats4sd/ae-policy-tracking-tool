@@ -35,6 +35,24 @@ class Extract extends Model
         });
     }
 
+    /**
+     * The page the extract ends on. Extracts that do not cross a page have no `end_page_number`.
+     */
+    public function endPage(): int
+    {
+        return $this->end_page_number ?? $this->page_number;
+    }
+
+    /**
+     * The page or page range, for display and exports: "9" or "9–10".
+     */
+    public function pageRange(): string
+    {
+        $end = $this->endPage();
+
+        return $end > $this->page_number ? $this->page_number.'–'.$end : (string) $this->page_number;
+    }
+
     /** @return BelongsToThrough<Assessment, $this> */
     public function assessment(): BelongsToThrough
     {

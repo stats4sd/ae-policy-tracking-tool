@@ -513,7 +513,16 @@ const renderPageContent = (page: DocumentPage): string => {
     const text = page.content || "";
 
     // Filter extracts and search matches for this page
-    const pageExtracts = filteredExtracts.value.filter(h => h.page_number === page.page_number);
+    // An extract can cross pages: it covers this page when the page lies between its first and last page.
+    const pageExtracts = filteredExtracts.value
+        .filter(h => h.page_number <= page.page_number && (h.end_page_number ?? h.page_number) >= page.page_number)
+        .map(h => ({
+            ...h,
+            // first page: from the start offset, later pages: from the top of the page
+            start_offset: h.page_number === page.page_number ? h.start_offset : 0,
+            // last page: to the end offset, earlier pages: to the end of the page
+            end_offset: (h.end_page_number ?? h.page_number) === page.page_number ? h.end_offset : text.length,
+        }));
     const pageSearchMatches = searchMatches.value.filter(m => m.page_number === page.page_number);
 
     const events: {

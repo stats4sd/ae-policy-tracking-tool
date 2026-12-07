@@ -48,7 +48,7 @@ class ExtractExport implements FromCollection, WithColumnWidths, WithHeadings, W
             $this->assessment->id,
             $this->assessment->title,
             $row->policyDocument->name,
-            $row->page_number,
+            $row->pageRange(),
             $row->formatted_extract,
             $row->automatic ? 'Yes' : 'No',
             $row->theme?->name,
