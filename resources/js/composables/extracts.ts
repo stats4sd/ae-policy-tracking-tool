@@ -20,6 +20,7 @@ export interface Extract {
     automatic?: boolean;
     verified?: boolean;
     score_id: number;
+    score_group?: string | null;
 }
 
 export interface SearchTerm {
