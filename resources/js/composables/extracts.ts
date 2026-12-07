@@ -290,6 +290,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         extractPriorityActions,
         extractTypeId,
         confirmExtract,
+        selectedText,
         focusCurrentExtract,
         editExtract,
         saveExtract,
