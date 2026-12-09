@@ -484,6 +484,8 @@ watch(
             showModal.value = true;
             currentExtract.value = null;
             currentExtractId.value = null;
+            // a new extract starts with no scores, whatever was in the form before
+            extractPriorityScores.value = {};
 
             // if priority actions are selected for filtering, pre-fill the form
             if (selectedPriorityActions.value) {

@@ -204,25 +204,16 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         }
     };
 
-    const editExtract = (extractId: number) => {
-        currentExtractId.value = extractId;
-
-        showModal.value = true;
-    };
-
-    // add watcher to update currentExtract when Id changes
-    watch(currentExtractId, (newId) => {
-        if (newId === null) return;
+    // Fill the form from the saved extract. The form must start from what is saved every time it
+    // opens, not from what was left in it by the last edit.
+    const loadExtractForm = (extractId: number | null) => {
         currentExtract.value =
-            extracts.value.find((h) => h.id === newId) || null;
+            extracts.value.find((h) => h.id === extractId) || null;
 
         if (currentExtract.value) {
-            console.log(
-                "updating priority actions form",
-                currentExtract.value.priority_actions,
-            );
-            extractPriorityActions.value =
-                currentExtract.value.priority_actions;
+            extractPriorityActions.value = [
+                ...currentExtract.value.priority_actions,
+            ];
             extractPriorityScores.value = {
                 ...(currentExtract.value.priority_action_scores ?? {}),
             };
@@ -230,7 +221,35 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             extractPriorityActions.value = [];
             extractPriorityScores.value = {};
         }
+    };
+
+    const editExtract = (extractId: number) => {
+        currentExtractId.value = extractId;
+        // the watcher below only runs when the id changes, so load the form here as well
+        loadExtractForm(extractId);
+
+        showModal.value = true;
+    };
+
+    // add watcher to update currentExtract when Id changes
+    watch(currentExtractId, (newId) => {
+        if (newId === null) return;
+        loadExtractForm(newId);
     });
+
+    // A score belongs to a priority action. When a priority action is unticked, its score goes too,
+    // so ticking it again starts with no score.
+    watch(
+        extractPriorityActions,
+        (ids) => {
+            for (const id of Object.keys(extractPriorityScores.value)) {
+                if (!ids.includes(id)) {
+                    delete extractPriorityScores.value[id];
+                }
+            }
+        },
+        { deep: true },
+    );
 
     const saveExtract = async (): Promise<boolean> => {
         const updatedExtract: Extract = {
