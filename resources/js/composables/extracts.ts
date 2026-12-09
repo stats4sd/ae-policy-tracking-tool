@@ -19,8 +19,8 @@ export interface Extract {
     priority_actions: Array<string>;
     automatic?: boolean;
     verified?: boolean;
-    score_id: number;
-    score_group?: string | null;
+    // score for each priority action: { priority action id: score id or null }
+    priority_action_scores?: Record<string, number | null>;
 }
 
 export interface SearchTerm {
@@ -34,12 +34,22 @@ export interface DocumentPage {
     content: string;
 }
 
-export function useExtracts(documentId: Ref<number, number>, contentContainer: Ref<HTMLElement | null>, documentPages: Ref<DocumentPage[]>, scoreGroupOf: (scoreId: number | null) => string | null = () => null) {
+export function useExtracts(documentId: Ref<number, number>, contentContainer: Ref<HTMLElement | null>, documentPages: Ref<DocumentPage[]>) {
     const extracts = ref<Extract[]>([]);
     const currentExtractId = ref<number | null>(null);
     const currentExtract: Ref<Extract> = ref<Extract>(null);
     const extractPriorityActions = ref<string[]>([]); // array of selected priority action IDs
-    const extractTypeId = ref<number| null>(null); // default extract type ID
+    // the score chosen for each priority action in the form: { priority action id: score id or null }
+    const extractPriorityScores = ref<Record<string, number | null>>({});
+
+    // Scores for the selected priority actions only. A score must belong to one of them.
+    const selectedPriorityScores = (): Record<string, number | null> => {
+        const scores: Record<string, number | null> = {};
+        for (const id of extractPriorityActions.value) {
+            scores[id] = extractPriorityScores.value[id] ?? null;
+        }
+        return scores;
+    };
 
     const showModal = ref<boolean>(false);
     const showExtractsSidebar = ref<boolean>(false);
@@ -133,17 +143,16 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             start_offset: startOffset,
             end_offset: endOffset,
             color: "yellow",
-            priority_actions: extractPriorityActions.value,
+            priority_actions: [...extractPriorityActions.value],
+            priority_action_scores: selectedPriorityScores(),
             search_terms_list: "",
             search_terms: [],
-            score_id: extractTypeId.value,
             verified: true,
         };
 
-        const newExtractWithId: Extract =
-            await saveExtractToDatabase(newExtract);
-        // the server response has no score_group; the colour in the sidebar needs it straight away
-        newExtractWithId.score_group = scoreGroupOf(newExtractWithId.score_id ?? null);
+        // the server response has the id; keep the priority actions and scores we sent
+        const saved: Extract = await saveExtractToDatabase(newExtract);
+        const newExtractWithId: Extract = { ...newExtract, ...saved };
         extracts.value.push(newExtractWithId);
 
         // resort extracts by page_number then start_offset
@@ -195,8 +204,29 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         }
     };
 
+    // Fill the form from the saved extract. The form must start from what is saved every time it
+    // opens, not from what was left in it by the last edit.
+    const loadExtractForm = (extractId: number | null) => {
+        currentExtract.value =
+            extracts.value.find((h) => h.id === extractId) || null;
+
+        if (currentExtract.value) {
+            extractPriorityActions.value = [
+                ...currentExtract.value.priority_actions,
+            ];
+            extractPriorityScores.value = {
+                ...(currentExtract.value.priority_action_scores ?? {}),
+            };
+        } else {
+            extractPriorityActions.value = [];
+            extractPriorityScores.value = {};
+        }
+    };
+
     const editExtract = (extractId: number) => {
         currentExtractId.value = extractId;
+        // the watcher below only runs when the id changes, so load the form here as well
+        loadExtractForm(extractId);
 
         showModal.value = true;
     };
@@ -204,23 +234,22 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     // add watcher to update currentExtract when Id changes
     watch(currentExtractId, (newId) => {
         if (newId === null) return;
-        currentExtract.value =
-            extracts.value.find((h) => h.id === newId) || null;
-
-        if (currentExtract.value) {
-            console.log(
-                "updating priority actions form",
-                currentExtract.value.priority_actions,
-            );
-            console.log("updating type id form", currentExtract.value.score_id)
-            extractPriorityActions.value =
-                currentExtract.value.priority_actions;
-            extractTypeId.value = currentExtract.value.score_id;
-        } else {
-            extractPriorityActions.value = [];
-            extractTypeId.value = null;
-        }
+        loadExtractForm(newId);
     });
+
+    // A score belongs to a priority action. When a priority action is unticked, its score goes too,
+    // so ticking it again starts with no score.
+    watch(
+        extractPriorityActions,
+        (ids) => {
+            for (const id of Object.keys(extractPriorityScores.value)) {
+                if (!ids.includes(id)) {
+                    delete extractPriorityScores.value[id];
+                }
+            }
+        },
+        { deep: true },
+    );
 
     const saveExtract = async (): Promise<boolean> => {
         const updatedExtract: Extract = {
@@ -234,10 +263,9 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             color: 'yellow', // verified extract color
             search_terms: currentExtract.value.search_terms,
             search_terms_list: currentExtract.value.search_terms_list,
-            priority_actions: extractPriorityActions.value,
-            score_id: extractTypeId.value, // if the user is saving the extract, it is considered verified
-            score_group: scoreGroupOf(extractTypeId.value),
-            verified: true,
+            priority_actions: [...extractPriorityActions.value],
+            priority_action_scores: selectedPriorityScores(),
+            verified: true, // if the user is saving the extract, it is considered verified
         };
 
         console.log(extractPriorityActions.value);
@@ -295,7 +323,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         showModal,
         showExtractsSidebar,
         extractPriorityActions,
-        extractTypeId,
+        extractPriorityScores,
         confirmExtract,
         selectedText,
         focusCurrentExtract,

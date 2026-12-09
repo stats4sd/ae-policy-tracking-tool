@@ -57,13 +57,7 @@
                                 v-for="priorityAction in extract.priority_actions"
                                 :key="priorityAction"
                                 class="mr-2"
-                                :class="
-                                    extract.score_group === 'perverse_incentive'
-                                        ? 'font-bold text-red-600'
-                                        : extract.score_group === 'going_beyond'
-                                          ? 'font-bold text-green-600'
-                                          : 'font-bold text-blue-600'
-                                "
+                                :class="priorityActionClass(extract, priorityAction)"
                             >
                                 {{ priorityAction }}
                             </span>
@@ -113,7 +107,22 @@ const props = defineProps({
         type: Array<Extract>,
         required: true,
     },
+    // all scores, to find the group of the score each priority action has on an extract
+    scores: {
+        type: Array<{ id: number; group: string | null }>,
+        default: () => [],
+    },
 });
+
+// The colour follows the score the extract has for that priority action.
+const priorityActionClass = (extract: Extract, priorityActionId: string) => {
+    const scoreId = extract.priority_action_scores?.[priorityActionId];
+    const group = props.scores.find((score) => score.id === scoreId)?.group;
+
+    if (group === "perverse_incentive") return "font-bold text-red-600";
+    if (group === "going_beyond") return "font-bold text-green-600";
+    return "font-bold text-blue-600";
+};
 
 const emit = defineEmits<{
     editExtract: [extractId: number];

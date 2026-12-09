@@ -73,10 +73,45 @@ class Extract extends Model
         return $this->belongsTo(PolicyDocument::class);
     }
 
-    /** @return BelongsToMany<PriorityAction, $this> */
+    /**
+     * The priority actions this extract is about. Each link carries its own score (`pivot.score_id`).
+     *
+     * @return BelongsToMany<PriorityAction, $this>
+     */
     public function priorityActions(): BelongsToMany
     {
-        return $this->belongsToMany(PriorityAction::class);
+        return $this->belongsToMany(PriorityAction::class)
+            ->using(ExtractPriorityAction::class)
+            ->withPivot('id', 'score_id');
+    }
+
+    /**
+     * Score for each priority action: [priority action id => score id or null].
+     *
+     * @return array<string, int|null>
+     */
+    public function priorityActionScores(): array
+    {
+        return $this->priorityActions
+            ->mapWithKeys(fn (PriorityAction $action) => [$action->id => $action->pivot->score_id])
+            ->all();
+    }
+
+    /**
+     * Sync the priority actions and their scores in one go.
+     *
+     * @param  array<int, string>  $priorityActionIds
+     * @param  array<string, int|null>|null  $scores  keyed by priority action id. When null, existing scores are kept.
+     */
+    public function syncPriorityActions(array $priorityActionIds, ?array $scores = null): void
+    {
+        $existing = $scores === null ? $this->priorityActionScores() : [];
+
+        $this->priorityActions()->sync(
+            collect($priorityActionIds)->unique()->mapWithKeys(fn ($id) => [
+                $id => ['score_id' => $scores !== null ? ($scores[$id] ?? null) : ($existing[$id] ?? null)],
+            ])->all()
+        );
     }
 
     /** @return BelongsToMany<SearchTerm, $this> */
@@ -89,12 +124,6 @@ class Extract extends Model
     public function statements(): BelongsToMany
     {
         return $this->belongsToMany(Statement::class);
-    }
-
-    /** @return BelongsTo<Score, $this> */
-    public function score(): BelongsTo
-    {
-        return $this->belongsTo(Score::class);
     }
 
     /** @return BelongsTo<Theme, $this> */

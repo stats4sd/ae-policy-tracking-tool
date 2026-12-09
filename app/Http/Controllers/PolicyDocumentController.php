@@ -23,7 +23,7 @@ class PolicyDocumentController extends Controller
         abort_unless($document->isAccessibleBy($request->user()), 403);
 
         $extracts = $document->extracts()
-            ->with(['priorityActions.recommendation', 'searchTerms', 'score'])
+            ->with(['priorityActions.recommendation', 'searchTerms'])
             ->get()->map(function (Extract $extract) {
                 return [
                     'id' => $extract->id,
@@ -55,8 +55,8 @@ class PolicyDocumentController extends Controller
                         ->sortby('id')
                         ->pluck('id')
                         ->toArray(),
-                    'score_id' => $extract->score_id,
-                    'score_group' => $extract->score?->group?->value,
+                    // [priority action id => score id or null]. Each priority action has its own score.
+                    'priority_action_scores' => (object) $extract->priorityActionScores(),
                 ];
             });
 

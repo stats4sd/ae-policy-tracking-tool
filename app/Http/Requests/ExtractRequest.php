@@ -24,6 +24,27 @@ class ExtractRequest extends FormRequest
     }
 
     /**
+     * Reject a score for a priority action the extract is not linked to.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function ($validator) {
+                $unknown = array_diff(
+                    array_keys($this->input('priority_action_scores') ?? []),
+                    $this->input('priority_actions') ?? [],
+                );
+
+                if ($unknown !== []) {
+                    $validator->errors()->add('priority_action_scores', 'A score must belong to one of the extract\'s priority actions.');
+                }
+            },
+        ];
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -38,7 +59,11 @@ class ExtractRequest extends FormRequest
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',
             'color' => 'required|string',
-            'score_id' => 'nullable|integer|exists:scores,id',
+            'priority_actions' => 'nullable|array',
+            'priority_actions.*' => 'exists:priority_actions,id',
+            // [priority action id => score id]. A score must belong to one of the extract's priority actions.
+            'priority_action_scores' => 'nullable|array',
+            'priority_action_scores.*' => 'nullable|integer|exists:scores,id',
             'verified' => 'boolean',
         ];
     }

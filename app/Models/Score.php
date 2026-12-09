@@ -19,9 +19,13 @@ class Score extends Model
         ];
     }
 
-    /** @return HasMany<Extract, $this> */
-    public function extracts(): HasMany
+    /**
+     * The extract and priority action links that carry this score.
+     *
+     * @return HasMany<ExtractPriorityAction, $this>
+     */
+    public function extractPriorityActions(): HasMany
     {
-        return $this->hasMany(Extract::class);
+        return $this->hasMany(ExtractPriorityAction::class);
     }
 }
