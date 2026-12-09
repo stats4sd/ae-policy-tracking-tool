@@ -6,6 +6,8 @@ use App\Http\Requests\ExtractRequest;
 use App\Models\Extract;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class ExtractController extends Controller
 {
@@ -24,12 +26,12 @@ class ExtractController extends Controller
     {
         $validated = $request->validated();
 
-        $extract = Extract::create($validated);
+        $extract = Extract::create(Arr::except($validated, ['priority_actions', 'priority_action_scores']));
 
-        $priorityActions = $request->input('priority_actions', []);
-        if (! empty($priorityActions)) {
-            $extract->priorityActions()->attach($priorityActions);
-        }
+        $extract->syncPriorityActions(
+            $validated['priority_actions'] ?? [],
+            $validated['priority_action_scores'] ?? [],
+        );
 
         return response()->json($extract, 201);
     }
@@ -54,22 +56,31 @@ class ExtractController extends Controller
             'verified' => 'boolean',
             'priority_actions' => 'array',
             'priority_actions.*' => 'exists:priority_actions,id',
-            'score_id' => 'nullable|exists:scores,id',
+            'priority_action_scores' => 'array',
+            'priority_action_scores.*' => 'nullable|integer|exists:scores,id',
         ]);
+
+        // A score must belong to one of the extract's priority actions. Without a new list of
+        // priority actions, the extract's current ones apply.
+        $priorityActionIds = $validated['priority_actions'] ?? $extract->priorityActions()->pluck('priority_actions.id')->all();
+        if (array_diff(array_keys($validated['priority_action_scores'] ?? []), $priorityActionIds) !== []) {
+            throw ValidationException::withMessages([
+                'priority_action_scores' => 'A score must belong to one of the extract\'s priority actions.',
+            ]);
+        }
 
         if (isset($validated['verified'])) {
             $extract->verified = $validated['verified'];
         }
 
-        if (isset($validated['score_id'])) {
-            $extract->score_id = $validated['score_id'];
-        }
-
         $extract->save();
 
-        // Only touch the priority actions when the request includes them. An empty array clears them.
+        // Only touch the priority actions and scores when the request includes them. An empty array
+        // clears the priority actions. Without a scores list, existing scores are kept.
         if (array_key_exists('priority_actions', $validated)) {
-            $extract->priorityActions()->sync($validated['priority_actions']);
+            $extract->syncPriorityActions($validated['priority_actions'], $validated['priority_action_scores'] ?? null);
+        } elseif (array_key_exists('priority_action_scores', $validated)) {
+            $extract->syncPriorityActions($priorityActionIds, $validated['priority_action_scores']);
         }
 
         return response()->json($extract, 200);

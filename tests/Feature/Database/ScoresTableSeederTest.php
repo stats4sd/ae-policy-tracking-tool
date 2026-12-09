@@ -2,6 +2,7 @@
 
 use App\Enums\ScoreGroup;
 use App\Models\Extract;
+use App\Models\PriorityAction;
 use App\Models\Score;
 use Database\Seeders\ScoresTableSeeder;
 
@@ -23,12 +24,15 @@ it('loads nine scores and Constraint', function () {
 
 it('replaces old scores and clears them from extracts', function () {
     $old = Score::factory()->create(['name' => 'Old scheme', 'score' => 0]);
-    $extract = Extract::factory()->create(['score_id' => $old->id]);
+    $action = PriorityAction::factory()->create();
+    $extract = Extract::factory()->create();
+    $extract->syncPriorityActions([$action->id], [$action->id => $old->id]);
 
     $this->seed(ScoresTableSeeder::class);
 
     expect(Score::where('name', 'Old scheme')->exists())->toBeFalse()
-        ->and($extract->fresh()->score_id)->toBeNull();
+        ->and($extract->fresh()->priorityActionScores())->toEqual([$action->id => null])
+        ->and($extract->fresh()->priorityActions)->toHaveCount(1);
 });
 
 it('can run twice without duplicating rows', function () {
