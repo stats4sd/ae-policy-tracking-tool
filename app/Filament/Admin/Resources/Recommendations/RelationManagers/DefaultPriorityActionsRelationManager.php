@@ -51,9 +51,9 @@ class DefaultPriorityActionsRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('code'),
                 Tables\Columns\TextColumn::make('short_name')
                     ->wrap(),
-                Tables\Columns\TextColumn::make('search_terms_count')
+                Tables\Columns\TextColumn::make('default_search_terms_count')
                     ->label('# Search Terms')
-                    ->counts('searchTerms'),
+                    ->counts('defaultSearchTerms'),
             ])
             ->filters([
                 //

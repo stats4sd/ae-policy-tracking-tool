@@ -4,9 +4,11 @@ use App\Filament\Admin\Resources\AePrinciples\Pages\ListAePrinciples;
 use App\Filament\Admin\Resources\Countries\Pages\ListCountries;
 use App\Filament\Admin\Resources\DefaultPriorityActions\Pages\ListDefaultPriorityActions;
 use App\Filament\Admin\Resources\DefaultPriorityActions\Pages\ViewDefaultPriorityAction;
+use App\Filament\Admin\Resources\DefaultPriorityActions\RelationManagers\SearchTermsRelationManager;
 use App\Filament\Admin\Resources\Languages\Pages\ListLanguages;
 use App\Filament\Admin\Resources\Recommendations\Pages\ListRecommendations;
 use App\Filament\Admin\Resources\Recommendations\Pages\ViewRecommendation;
+use App\Filament\Admin\Resources\Recommendations\RelationManagers\DefaultPriorityActionsRelationManager;
 use App\Filament\Admin\Resources\Scores\Pages\ListScores;
 use App\Filament\Admin\Resources\SearchTerms\Pages\ListSearchTerms;
 use App\Filament\Admin\Resources\Users\Pages\ListUsers;
@@ -14,6 +16,7 @@ use App\Models\AePrinciple;
 use App\Models\Assessment;
 use App\Models\Country;
 use App\Models\DefaultPriorityAction;
+use App\Models\DefaultSearchTerm;
 use App\Models\Language;
 use App\Models\PriorityAction;
 use App\Models\Recommendation;
@@ -49,6 +52,32 @@ describe('Admin / RecommendationResource', function () {
 
         livewire(ViewRecommendation::class, ['record' => $recommendation->getRouteKey()])
             ->assertSuccessful();
+    });
+
+    it('lists the default search terms of a default priority action', function () {
+        $action = DefaultPriorityAction::factory()->create();
+        $terms = DefaultSearchTerm::factory()->count(2)->create(['default_priority_action_id' => $action->id]);
+
+        livewire(SearchTermsRelationManager::class, [
+            'ownerRecord' => $action,
+            'pageClass' => ViewDefaultPriorityAction::class,
+        ])
+            ->assertSuccessful()
+            ->assertCanSeeTableRecords($terms);
+    });
+
+    it('lists the default priority actions of a recommendation with their search term counts', function () {
+        $recommendation = Recommendation::factory()->create();
+        $action = DefaultPriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        DefaultSearchTerm::factory()->count(2)->create(['default_priority_action_id' => $action->id]);
+
+        livewire(DefaultPriorityActionsRelationManager::class, [
+            'ownerRecord' => $recommendation,
+            'pageClass' => ViewRecommendation::class,
+        ])
+            ->assertSuccessful()
+            ->assertCanSeeTableRecords([$action])
+            ->assertTableColumnStateSet('default_search_terms_count', 2, $action);
     });
 
     it('can edit a recommendation', function () {
