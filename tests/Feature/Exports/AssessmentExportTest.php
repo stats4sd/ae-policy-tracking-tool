@@ -92,4 +92,43 @@ describe('StatementExport', function () {
         expect($export->collection()->count())->toBe(4);
     });
 
+    it('has a value under each heading', function () {
+        Recommendation::factory()->create(['id' => 1]);
+        $assessment = Assessment::factory()->create(['title' => 'Test assessment']);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'code' => '1.1']);
+        $statement = Statement::factory()->create([
+            'assessment_id' => $assessment->id,
+            'priority_action_id' => $priorityAction->id,
+            'name' => 'The statement',
+        ]);
+
+        $export = new StatementExport($assessment);
+        $row = $export->map($export->collection()->first());
+
+        expect($row)->toHaveCount(count($export->headings()))
+            ->and(array_combine($export->headings(), $row))->toMatchArray([
+                'Assessment' => 'Test assessment',
+                'Priority Action' => '1.1',
+                'Statement Text' => 'The statement',
+                '# Supporting Extracts' => 0,
+            ]);
+    });
+
+});
+
+describe('AssessmentSummaryExport', function () {
+
+    it('shows the date the assessment was finalised', function () {
+        $assessment = Assessment::factory()->create(['finalised_at' => '2026-03-04 10:00:00']);
+
+        $row = (new AssessmentSummaryExport($assessment))->collection()->first();
+
+        expect((string) $row['Finalized At'])->toContain('2026-03-04');
+    });
+
+    it('leaves the date empty for an assessment that is not finalised', function () {
+        $assessment = Assessment::factory()->create(['finalised_at' => null]);
+
+        expect((new AssessmentSummaryExport($assessment))->collection()->first()['Finalized At'])->toBeNull();
+    });
 });

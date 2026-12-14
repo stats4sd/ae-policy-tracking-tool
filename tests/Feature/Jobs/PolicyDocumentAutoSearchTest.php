@@ -205,6 +205,30 @@ describe('PolicyDocumentAutoSearch', function () {
         expect(Extract::where('policy_document_id', $documentFr->id)->count())->toBeGreaterThanOrEqual(1);
     });
 
+    it('searches in the assessment language for a document that has no language', function () {
+        Language::factory()->create(['id' => 'fr', 'name' => ['en' => 'French']]);
+        $this->assessment->update(['language_id' => 'fr']);
+        $oldDocument = PolicyDocument::factory()->create(['assessment_id' => $this->assessment->id, 'language_id' => null]);
+
+        $recommendation = Recommendation::factory()->create();
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
+        SearchTerm::factory()->create([
+            'assessment_id' => $this->assessment->id,
+            'priority_action_id' => $priorityAction->id,
+            'phrase' => ['fr' => 'agriculture'],
+        ]);
+
+        PolicyDocumentPage::factory()->create([
+            'policy_document_id' => $oldDocument->id,
+            'page_number' => 1,
+            'content' => 'Le ministère de l\'agriculture a publié de nouvelles directives.',
+        ]);
+
+        (new PolicyDocumentAutoSearch($oldDocument))->handle();
+
+        expect(Extract::where('policy_document_id', $oldDocument->id)->count())->toBeGreaterThanOrEqual(1);
+    });
+
     it('only searches with the priority actions and search terms of the document\'s own assessment', function () {
         $recommendation = Recommendation::factory()->create();
         $otherAssessment = Assessment::factory()->create(['language_id' => 'en']);

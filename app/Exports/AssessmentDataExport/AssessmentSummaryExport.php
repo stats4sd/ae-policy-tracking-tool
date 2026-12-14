@@ -30,7 +30,7 @@ class AssessmentSummaryExport implements FromCollection, ShouldAutoSize, WithHea
                 'Jurisdiction' => $this->assessment->jurisdiction?->name,
                 'Year' => $this->assessment->year,
                 'Created At' => $this->assessment->created_at,
-                'Finalized At' => $this->assessment->finalized_at,
+                'Finalized At' => $this->assessment->finalised_at,
             ],
         ]);
     }

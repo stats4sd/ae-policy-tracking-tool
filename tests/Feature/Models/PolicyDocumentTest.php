@@ -6,6 +6,7 @@ use App\Models\Extract;
 use App\Models\Language;
 use App\Models\PolicyDocument;
 use App\Models\PolicyDocumentPage;
+use App\Models\SearchTerm;
 use Illuminate\Support\Facades\Queue;
 
 describe('PolicyDocument model', function () {
@@ -150,6 +151,54 @@ describe('PolicyDocument model', function () {
         ]);
 
         expect($document->language->id)->toBe('en');
+    });
+
+    describe('search language', function () {
+
+        beforeEach(function () {
+            Language::factory()->create(['id' => 'en', 'name' => ['en' => 'English']]);
+            Language::factory()->create(['id' => 'fr', 'name' => ['en' => 'French']]);
+        });
+
+        it('uses the document language, else the assessment language, else English', function () {
+            $assessment = Assessment::factory()->create(['language_id' => 'fr']);
+
+            $own = PolicyDocument::factory()->create(['assessment_id' => $assessment->id, 'language_id' => 'en']);
+            $old = PolicyDocument::factory()->create(['assessment_id' => $assessment->id, 'language_id' => null]);
+
+            expect($own->searchLanguage())->toBe('en')
+                ->and($old->searchLanguage())->toBe('fr');
+        });
+
+        it('reads an upper case language code as lower case', function () {
+            $document = PolicyDocument::factory()->create(['assessment_id' => Assessment::factory()->create(['language_id' => 'en'])->id]);
+            $document->language_id = 'EN';
+
+            expect($document->searchLanguage())->toBe('en');
+        });
+
+        it('takes the search term in the document language, then the assessment language, then English', function () {
+            $assessment = Assessment::factory()->create(['language_id' => 'fr']);
+            $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id, 'language_id' => 'en']);
+            $termWith = function (array $phrase) {
+                $term = new SearchTerm;
+                $term->setTranslations('phrase', $phrase);
+
+                return $term;
+            };
+
+            expect($document->searchTermText($termWith(['en' => 'farmer', 'fr' => 'agriculteur'])))->toBe('farmer');
+
+            // Not translated into the document language: the assessment language is next.
+            expect($document->searchTermText($termWith(['fr' => 'agriculteur'])))->toBe('agriculteur');
+
+            // Neither the document nor the assessment language: English.
+            $french = PolicyDocument::factory()->create(['assessment_id' => $assessment->id, 'language_id' => 'fr']);
+            expect($french->searchTermText($termWith(['en' => 'farmer', 'de' => 'Bauer'])))->toBe('farmer');
+
+            // No translation that can be used.
+            expect($document->searchTermText($termWith(['de' => 'Bauer'])))->toBe('');
+        });
     });
 
 });

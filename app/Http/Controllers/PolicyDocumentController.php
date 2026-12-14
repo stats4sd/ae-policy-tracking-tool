@@ -43,9 +43,12 @@ class PolicyDocumentController extends Controller
     {
         abort_unless($document->isAccessibleBy($request->user()), 403);
 
+        // Old documents have no language of their own: the assessment's language is used then.
+        $language = $document->searchLanguage();
+
         $extracts = $document->extracts()
             ->with(['priorityActions.recommendation', 'searchTerms'])
-            ->get()->map(function (Extract $extract) {
+            ->get()->map(function (Extract $extract) use ($language) {
                 return [
                     'id' => $extract->id,
                     'policy_document_id' => $extract->policy_document_id,
@@ -59,17 +62,17 @@ class PolicyDocumentController extends Controller
                     'verified' => $extract->verified,
                     'search_terms' => $extract->searchTerms
                         ->sortby('id')
-                        ->map(function ($term) use ($extract) {
+                        ->map(function ($term) use ($language) {
                             return [
                                 'id' => $term->id,
-                                'phrase' => $term->getTranslation('phrase', $extract->policyDocument->language_id, useFallbackLocale: false) ?? '',
+                                'phrase' => $term->getTranslation('phrase', $language, useFallbackLocale: false) ?? '',
                                 'priority_action_id' => $term->priority_action_id,
                             ];
                         })
                         ->toArray(),
                     'search_terms_list' => $extract->searchTerms
                         ->sortby('id')
-                        ->map(fn ($term) => $term->getTranslation('phrase', $extract->policyDocument->language_id, useFallbackLocale: false) ?? '')
+                        ->map(fn ($term) => $term->getTranslation('phrase', $language, useFallbackLocale: false) ?? '')
                         ->unique()
                         ->join(', ', ' and '),
                     // ids, in the order of the codes (4.9 before 4.10)

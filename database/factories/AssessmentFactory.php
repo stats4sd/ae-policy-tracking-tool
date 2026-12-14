@@ -22,6 +22,7 @@ class AssessmentFactory extends Factory
     public function definition(): array
     {
         return [
+            'title' => fake()->words(3, true),
             'jurisdiction_id' => Jurisdiction::factory(),
             'language_id' => Language::factory(),
         ];
