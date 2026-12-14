@@ -33,7 +33,6 @@ class StatementExport implements FromCollection, ShouldAutoSize, WithHeadings, W
             'Assessment ID',
             'Assessment',
             'Priority Action',
-            'Type of Statement',
             'Theme',
             'Statement Text',
             '# Supporting Extracts',

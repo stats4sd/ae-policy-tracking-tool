@@ -4,40 +4,23 @@ Issues found but not fixed yet. Add new ones at the top. Move an entry to "Resol
 
 ## Open
 
-### 0. Legacy data crashes pages that were written for the new data
+### 1. Old extracts still have no page number (the data, not the code)
 
-- **Found:** 2026-12-14, by rendering every page, relation manager, table action modal and export against the dev database (14 assessments). None of this is caused by the priority action work. It comes from data created before `page_number`, `end_page_number` and `language_id` were filled in. In the dev copy: 3,683 of 4,563 extracts have no `page_number` (old automatic extracts of assessments 10, 11, 12 and 14), and 17 of 22 policy documents have no `language_id`.
-- **a) Review Extracts page and two exports crash for assessments 10, 11, 12 and 14.** `Extract::endPage()` is typed `int` and returns `end_page_number ?? page_number`, which is `null` for these extracts: "Return value must be of type int, null returned". Affects the Review Extracts page (all tabs), `AssessmentExport` and `ExtractByRecommendationExport`. Proposed fix: let `endPage()` and `pageRange()` handle a missing page number (return `?int`, show an empty range).
-- **b) The viewer extracts API fails for 17 documents.** `GET /policy-documents/{id}/extracts` calls `getTranslation('phrase', <document language_id>)`, which needs a string, and gets `null` when the document has no language. Proposed fix: fall back to the assessment's language, then `en`. The same line is in `PolicyDocumentController` twice.
-- **c) Possible fix for both at once:** a data migration that fills the missing values (page number from the old position, document language from its assessment). The code fixes above are still worth having, because new imports from Atlas.ti can also be missing fields.
-- **To check on staging:** whether it has extracts without `page_number` or documents without `language_id`.
-
-### 1. Old search terms are stored as plain text, so the Edit form shows blank fields
-
-- **Found:** 2026-12-14, while manually testing per-assessment priority actions (item 9). Not caused by that work.
-- **Where:** Setup > Search Terms > Edit (`SearchTermsTable`, the `editSearchTerms` action).
-- **What happens:** `search_terms.phrase` should be translatable JSON, for example `{"en":"agroecology","fr":"agroécologie"}`. Some old rows hold plain text, for example `local context`. The Edit form reads them with `getTranslations('phrase')`, which returns nothing for plain text, so each term shows as an empty field. The number of fields is right, the text is missing.
-- **Scale (dev copy `ae_rehearsal`):** 92 of 402 rows, in assessments 6, 10, 11, 12, 13 and 14. Assessments 16 and 17 are fine (JSON).
-- **Risk:** no data is lost today. If someone types into a blank field and submits, the old plain text is overwritten. The list view still shows the terms because of the fallback.
-- **Proposed fix:** a data migration that wraps each plain-text `phrase` as `{"<assessment language>": "<text>"}`. Decide the language per assessment first. Note that assessment 10 has `language_id` `EN` (upper case) while the others use lower case (`en`).
-- **Suggested handling:** a separate small PR, unrelated to priority actions.
-- **To check on staging:** whether it has the same plain-text rows (run `SELECT assessment_id, COUNT(*) FROM search_terms WHERE phrase NOT LIKE '{%' GROUP BY assessment_id`).
-
-### 2. `StatementExport::map` returns 6 values for 7 headings
-
-- **Found:** earlier in 2026-12, while updating exports. Existing issue, not touched yet.
-- **Where:** `app/Exports/AssessmentDataExport/StatementExport.php`.
-- **Effect:** the exported sheet columns can be misaligned with the headings.
-
-### 3. The "Finalized At" column of the assessment summary export is always empty
-
-- **Found:** 2026-12-14 by static analysis. `AssessmentSummaryExport` reads `$assessment->finalized_at`, but the column is `finalised_at` (British spelling, as everywhere else).
-- **Fix:** one word in `app/Exports/AssessmentDataExport/AssessmentSummaryExport.php`.
-
-### 4. Auto search passes a string where a boolean is expected
-
-- **Found:** 2026-12-14 by static analysis, in `PolicyDocumentAutoSearchForPriorityAction`. `getTranslation('phrase', $documentLanguage, useFallbackLocale: $assessment->language_id)` passes a language code to a boolean parameter, so any non-empty language counts as "true" and the fallback is the app locale, not the assessment's language. Check what was intended before changing it.
+- **Found:** 2026-12-14, by rendering every page, relation manager, table action modal and export against the dev database.
+- **State:** in the dev copy, 3,683 of 4,563 extracts have no `page_number` (old automatic extracts of assessments 10, 11, 12 and 14, created before pages existed). The code now copes with this: the Review Extracts page, the exports and the viewer API work, and the page column is empty for these extracts.
+- **To fix the data:** run `php artisan app:migrate-extracts-to-pages`. It needs the original PDF files and the Python environment (`venv`), deletes and re-creates the page records of each document, and converts the offsets. Run it on a copy first.
+- **To check on staging:** `SELECT COUNT(*) FROM extracts WHERE page_number IS NULL`, and `SELECT COUNT(*) FROM policy_documents WHERE language_id IS NULL`.
 
 ## Resolved
 
-- **`app:import-default-search-terms` failed after emptying the default search terms** (found 2026-12-14, caused by the priority action work). The command did not pass the priority action ids into its transaction, and it emptied the table before the transaction. It now deletes and inserts in one transaction, sends the old 4.4 to 4.5, and has tests.
+2026-12-14, in branch `fix-current-issues`:
+
+- **Extracts without a page number crashed the Review Extracts page and two exports.** `Extract::endPage()` is now nullable and `pageRange()` returns an empty string for them.
+- **The viewer extracts API failed for documents without a language.** A document now uses its own language, else the assessment's, else English (`PolicyDocument::searchLanguage()`).
+- **The "Finalized At" column of the assessment summary export was always empty.** The export read `finalized_at`; the column is `finalised_at`.
+- **Auto search used the wrong fallback language.** It passed a language code to a boolean parameter. It now looks for the term in the document language, then the assessment language, then English (`PolicyDocument::searchTermText()`).
+- **Old search terms were saved as plain text and showed as empty fields in the Edit form.** A migration (`2026_12_14_100000_...`) wraps each as `{"<assessment language>": "<text>"}` and changes upper case language codes ("EN") to lower case on assessments and documents. It can be run again safely. It is not reversible.
+- **`StatementExport` had 7 headings and 6 values**, which shifted every column. The heading "Type of Statement" is removed: statements have no type. A test now checks headings against values on every sheet of every export.
+- **`PolicyDocumentTest` failed now and then.** The page factory picked random page numbers that could repeat within one document. It now picks unique ones.
+- **The Assessment factory failed on MySQL** (no `title`). Fixed. All factories were checked on a strict MySQL connection.
+- **`app:import-default-search-terms` failed after emptying the default search terms** (caused by the priority action work). It now deletes and inserts in one transaction, sends the old 4.4 to 4.5, and has tests.

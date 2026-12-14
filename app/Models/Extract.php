@@ -37,18 +37,23 @@ class Extract extends Model
 
     /**
      * The page the extract ends on. Extracts that do not cross a page have no `end_page_number`.
+     * Old extracts from before pages existed have no page at all: then there is no end page either.
      */
-    public function endPage(): int
+    public function endPage(): ?int
     {
         return $this->end_page_number ?? $this->page_number;
     }
 
     /**
-     * The page or page range, for display and exports: "9" or "9–10".
+     * The page or page range, for display and exports: "9" or "9–10". Empty for an old extract without a page.
      */
     public function pageRange(): string
     {
         $end = $this->endPage();
+
+        if ($this->page_number === null || $end === null) {
+            return '';
+        }
 
         return $end > $this->page_number ? $this->page_number.'–'.$end : (string) $this->page_number;
     }

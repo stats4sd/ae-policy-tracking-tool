@@ -14,7 +14,7 @@ class PolicyDocumentPageFactory extends Factory
     {
         return [
             'policy_document_id' => PolicyDocument::factory(),
-            'page_number' => fake()->numberBetween(1, 100),
+            'page_number' => fake()->unique()->numberBetween(1, 100000),
             'content' => fake()->paragraphs(3, true),
         ];
     }
