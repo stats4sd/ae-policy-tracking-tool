@@ -151,8 +151,8 @@ class PriorityActionResource extends Resource
                     ->modalWidth('2xl'),
                 DeleteAction::make()
                     ->authorize(fn (): bool => static::userCanManage())
-                    ->disabled(fn (PriorityAction $record): bool => static::isInUse($record))
-                    ->tooltip(fn (PriorityAction $record): ?string => static::isInUse($record)
+                    ->disabled(fn (PriorityAction $record): bool => self::isInUse($record))
+                    ->tooltip(fn (PriorityAction $record): ?string => self::isInUse($record)
                         ? 'In use by extracts, statements or themes. It cannot be deleted.'
                         : null)
                     ->modalDescription(fn (PriorityAction $record): string => $record->search_terms_count > 0
