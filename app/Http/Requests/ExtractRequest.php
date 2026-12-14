@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\PolicyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ExtractRequest extends FormRequest
 {
@@ -60,7 +61,11 @@ class ExtractRequest extends FormRequest
             'end_offset' => 'required|integer',
             'color' => 'required|string',
             'priority_actions' => 'nullable|array',
-            'priority_actions.*' => 'exists:priority_actions,id',
+            // Only the priority actions of the document's own assessment.
+            'priority_actions.*' => [
+                'integer',
+                Rule::exists('priority_actions', 'id')->where('assessment_id', PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
+            ],
             // [priority action id => score id]. A score must belong to one of the extract's priority actions.
             'priority_action_scores' => 'nullable|array',
             'priority_action_scores.*' => 'nullable|integer|exists:scores,id',

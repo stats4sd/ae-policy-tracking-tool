@@ -87,10 +87,20 @@ class ImportDefaultSearchTerms extends Command
                 continue;
             }
 
-            $rows[] = ['priority_action_id' => $code, 'phrase' => $phrases];
+            $rows[] = ['code' => $code, 'phrase' => $phrases];
         }
 
         fclose($handle);
+
+        // Rows name the default priority action by code. Stop before deleting anything if a code is not in the default list.
+        $ids = DB::table('default_priority_actions')->pluck('id', 'code');
+        $unknown = collect($rows)->pluck('code')->unique()->reject(fn ($code) => $ids->has($code));
+
+        if ($unknown->isNotEmpty()) {
+            $this->error('These codes are not in the default priority actions: '.$unknown->join(', ').'. Nothing was changed.');
+
+            return self::FAILURE;
+        }
 
         $this->info("Read {$this->count($rows)} terms from CSV. Replacing existing entries...");
 
@@ -101,7 +111,7 @@ class ImportDefaultSearchTerms extends Command
         DB::transaction(function () use ($rows) {
             foreach ($rows as $row) {
                 $term = new DefaultSearchTerm;
-                $term->priority_action_id = $row['priority_action_id'];
+                $term->default_priority_action_id = $ids[$row['code']];
                 $term->setTranslations('phrase', $row['phrase']);
                 $term->save();
             }

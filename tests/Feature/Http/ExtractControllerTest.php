@@ -87,7 +87,7 @@ describe('POST /extracts', function () {
     });
 
     it('attaches priority actions to the new extract', function () {
-        $priorityAction = PriorityAction::factory()->create();
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
 
         $response = $this->actingAs($this->user)
             ->postJson('/extracts', [
@@ -215,7 +215,7 @@ describe('POST /extracts', function () {
     });
 
     it('stores a score for each priority action', function () {
-        [$first, $second] = PriorityAction::factory()->count(2)->create();
+        [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         [$high, $low] = Score::factory()->count(2)->create();
 
         $response = $this->actingAs($this->user)
@@ -236,7 +236,7 @@ describe('POST /extracts', function () {
     });
 
     it('accepts a priority action with no score', function () {
-        $action = PriorityAction::factory()->create();
+        $action = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
 
         $this->actingAs($this->user)
             ->postJson('/extracts', [
@@ -253,7 +253,7 @@ describe('POST /extracts', function () {
     });
 
     it('returns 422 when a score does not exist', function () {
-        $action = PriorityAction::factory()->create();
+        $action = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
 
         $this->actingAs($this->user)
             ->postJson('/extracts', [
@@ -271,7 +271,7 @@ describe('POST /extracts', function () {
     });
 
     it('rejects a score for a priority action the extract does not have', function () {
-        [$linked, $other] = PriorityAction::factory()->count(2)->create();
+        [$linked, $other] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         $score = Score::factory()->create();
 
         $this->actingAs($this->user)
@@ -294,7 +294,7 @@ describe('POST /extracts', function () {
 describe('PUT /extracts/{extract} scores', function () {
 
     it('changes the score of one priority action and keeps the others', function () {
-        [$first, $second] = PriorityAction::factory()->count(2)->create();
+        [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         [$high, $low, $new] = Score::factory()->count(3)->create();
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
         $extract->syncPriorityActions([$first->id, $second->id], [$first->id => $high->id, $second->id => $low->id]);
@@ -310,7 +310,7 @@ describe('PUT /extracts/{extract} scores', function () {
     });
 
     it('keeps existing scores when only the priority actions are sent', function () {
-        [$first, $second] = PriorityAction::factory()->count(2)->create();
+        [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         $score = Score::factory()->create();
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
         $extract->syncPriorityActions([$first->id], [$first->id => $score->id]);
@@ -323,7 +323,7 @@ describe('PUT /extracts/{extract} scores', function () {
     });
 
     it('drops the score of a priority action that is removed', function () {
-        [$first, $second] = PriorityAction::factory()->count(2)->create();
+        [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         $score = Score::factory()->create();
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
         $extract->syncPriorityActions([$first->id, $second->id], [$first->id => $score->id, $second->id => $score->id]);
@@ -336,7 +336,7 @@ describe('PUT /extracts/{extract} scores', function () {
     });
 
     it('does not score a priority action twice', function () {
-        $action = PriorityAction::factory()->create();
+        $action = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
 
         $this->actingAs($this->user)
@@ -367,8 +367,8 @@ describe('PUT /extracts/{extract}', function () {
     });
 
     it('syncs priority actions on update', function () {
-        $pa1 = PriorityAction::factory()->create();
-        $pa2 = PriorityAction::factory()->create();
+        $pa1 = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
+        $pa2 = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
         $extract->priorityActions()->attach($pa1->id);
 
@@ -382,7 +382,7 @@ describe('PUT /extracts/{extract}', function () {
     });
 
     it('detaches all priority actions when empty array is sent', function () {
-        $pa = PriorityAction::factory()->create();
+        $pa = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
         $extract->priorityActions()->attach($pa->id);
 
@@ -497,7 +497,7 @@ describe('authorization', function () {
 describe('PUT /extracts/{extract} without priority_actions', function () {
 
     it('leaves the priority actions unchanged', function () {
-        $pa = PriorityAction::factory()->create();
+        $pa = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
         $extract->priorityActions()->attach($pa->id);
 

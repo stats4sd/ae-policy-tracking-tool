@@ -2,9 +2,9 @@
 
 use App\Filament\Admin\Resources\AePrinciples\Pages\ListAePrinciples;
 use App\Filament\Admin\Resources\Countries\Pages\ListCountries;
+use App\Filament\Admin\Resources\DefaultPriorityActions\Pages\ListDefaultPriorityActions;
+use App\Filament\Admin\Resources\DefaultPriorityActions\Pages\ViewDefaultPriorityAction;
 use App\Filament\Admin\Resources\Languages\Pages\ListLanguages;
-use App\Filament\Admin\Resources\PriorityActions\Pages\ListPriorityActions;
-use App\Filament\Admin\Resources\PriorityActions\Pages\ViewPriorityAction;
 use App\Filament\Admin\Resources\Recommendations\Pages\ListRecommendations;
 use App\Filament\Admin\Resources\Recommendations\Pages\ViewRecommendation;
 use App\Filament\Admin\Resources\Scores\Pages\ListScores;
@@ -13,6 +13,7 @@ use App\Filament\Admin\Resources\Users\Pages\ListUsers;
 use App\Models\AePrinciple;
 use App\Models\Assessment;
 use App\Models\Country;
+use App\Models\DefaultPriorityAction;
 use App\Models\Language;
 use App\Models\PriorityAction;
 use App\Models\Recommendation;
@@ -65,30 +66,30 @@ describe('Admin / RecommendationResource', function () {
 
 });
 
-describe('Admin / PriorityActionResource', function () {
+describe('Admin / DefaultPriorityActionResource', function () {
 
-    it('lists priority actions', function () {
+    it('lists default priority actions', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityActions = PriorityAction::factory()->count(2)->create(['recommendation_id' => $recommendation->id]);
+        $priorityActions = DefaultPriorityAction::factory()->count(2)->create(['recommendation_id' => $recommendation->id]);
 
-        livewire(ListPriorityActions::class)
+        livewire(ListDefaultPriorityActions::class)
             ->assertCanSeeTableRecords($priorityActions);
     });
 
-    it('renders the view priority action page', function () {
+    it('renders the view default priority action page', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = DefaultPriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
 
-        livewire(ViewPriorityAction::class, ['record' => $priorityAction->getRouteKey()])
+        livewire(ViewDefaultPriorityAction::class, ['record' => $priorityAction->getRouteKey()])
             ->assertSuccessful();
     });
 
-    it('can edit a priority action', function () {
+    it('can edit a default priority action', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = DefaultPriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
         $newShortName = fake()->words(3, true);
 
-        livewire(ListPriorityActions::class)
+        livewire(ListDefaultPriorityActions::class)
             ->callAction(TestAction::make('edit')->table($priorityAction), data: [
                 'short_name' => $newShortName,
                 'name' => fake()->sentence(5),
@@ -96,6 +97,30 @@ describe('Admin / PriorityActionResource', function () {
             ->assertHasNoFormErrors();
 
         expect($priorityAction->refresh()->short_name)->toBe($newShortName);
+    });
+
+    it('can add a default priority action, and takes its recommendation from the code', function () {
+        $recommendation = Recommendation::factory()->create();
+
+        livewire(ListDefaultPriorityActions::class)
+            ->callAction('create', data: [
+                'code' => $recommendation->id.'.7',
+                'short_name' => 'A new action',
+                'name' => 'A new default priority action.',
+            ])
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('default_priority_actions', [
+            'code' => $recommendation->id.'.7',
+            'recommendation_id' => $recommendation->id,
+            'number' => 7,
+        ]);
+    });
+
+    it('rejects a code that is not recommendation.number', function () {
+        livewire(ListDefaultPriorityActions::class)
+            ->callAction('create', data: ['code' => 'abc', 'short_name' => 'x', 'name' => 'y'])
+            ->assertHasFormErrors(['code']);
     });
 
 });
@@ -175,7 +200,7 @@ describe('Admin / SearchTermResource', function () {
     it('lists search terms', function () {
         $assessment = Assessment::factory()->create();
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerms = SearchTerm::factory()->count(2)->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,

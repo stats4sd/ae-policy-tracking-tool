@@ -11,6 +11,7 @@ use App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource;
 use App\Models\Assessment;
 use App\Models\PriorityAction;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -81,12 +82,12 @@ class AppPanelProvider extends PanelProvider
                 Authenticate::class,
             ])
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
-                $priorityActionItems = PriorityAction::orderBy('id')
-                    ->get()
+                // The priority actions of the assessment being viewed. Outside an assessment there are none.
+                $priorityActionItems = (Filament::getTenant()?->priorityActions()->ordered()->get() ?? collect())
                     ->map(fn (PriorityAction $pa) => NavigationItem::make($pa->code_and_short_name)
                         ->url(ExtractResource::getUrl('index').'?tab='.$pa->id)
                         ->isActiveWhen(fn () => request()->routeIs('filament.app.resources.extracts.index')
-                            && request()->query('tab') === $pa->id)
+                            && (string) request()->query('tab') === (string) $pa->id)
                     )
                     ->all();
 

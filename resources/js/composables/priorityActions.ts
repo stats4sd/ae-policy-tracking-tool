@@ -4,8 +4,10 @@ import {
 
 export function usePriorityActions() {
     interface PriorityAction {
-        id: string;
+        id: number; // the database id. Never show it: show `code`.
+        code: string; // for example "4.5"
         name: string;
+        short_name: string;
         recommendation_id: number;
         code_and_short_name: string;
     }
@@ -19,11 +21,12 @@ export function usePriorityActions() {
 
     const recommendations = ref<Recommendation[]>([]);
 
-    const selectedPriorityActions = ref<string[]>([]); // array of selected priority action IDs
+    const selectedPriorityActions = ref<number[]>([]); // array of selected priority action IDs
 
-    const loadRecommendations = async (): Promise<void> => {
+    // The priority actions belong to the assessment of the document, so they are loaded through the document.
+    const loadRecommendations = async (documentId: number): Promise<void> => {
         try {
-            const response = await fetch(`/recommendations`);
+            const response = await fetch(`/policy-documents/${documentId}/recommendations`);
             if (!response.ok) {
                 throw new Error("Network response was not ok");
             }
@@ -37,6 +40,18 @@ export function usePriorityActions() {
     };
 
 
+    const allPriorityActions = (): PriorityAction[] =>
+        recommendations.value.reduce<PriorityAction[]>(
+            (all, recommendation) => all.concat(recommendation.priority_actions),
+            [],
+        );
+
+    const findPriorityAction = (id: number): PriorityAction | undefined =>
+        allPriorityActions().find((priorityAction) => priorityAction.id === id);
+
+    // The code is what people know a priority action by (the id is only a database key).
+    const priorityActionCode = (id: number): string => findPriorityAction(id)?.code ?? String(id);
+
     const showRecommendationsSidebar = ref<boolean>(false);
 
     return {
@@ -44,5 +59,7 @@ export function usePriorityActions() {
         loadRecommendations,
         showRecommendationsSidebar,
         selectedPriorityActions,
+        findPriorityAction,
+        priorityActionCode,
     }
 }

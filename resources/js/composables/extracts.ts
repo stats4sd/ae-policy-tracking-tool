@@ -16,17 +16,17 @@ export interface Extract {
     color: string;
     search_terms: Array<SearchTerm>;
     search_terms_list: string;
-    priority_actions: Array<string>;
+    priority_actions: Array<number>; // priority action ids
     automatic?: boolean;
     verified?: boolean;
     // score for each priority action: { priority action id: score id or null }
-    priority_action_scores?: Record<string, number | null>;
+    priority_action_scores?: Record<number, number | null>;
 }
 
 export interface SearchTerm {
     id: number;
     phrase: string;
-    priority_action_id: string,
+    priority_action_id: number,
 }
 
 export interface DocumentPage {
@@ -38,13 +38,13 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     const extracts = ref<Extract[]>([]);
     const currentExtractId = ref<number | null>(null);
     const currentExtract: Ref<Extract> = ref<Extract>(null);
-    const extractPriorityActions = ref<string[]>([]); // array of selected priority action IDs
+    const extractPriorityActions = ref<number[]>([]); // array of selected priority action IDs
     // the score chosen for each priority action in the form: { priority action id: score id or null }
-    const extractPriorityScores = ref<Record<string, number | null>>({});
+    const extractPriorityScores = ref<Record<number, number | null>>({});
 
     // Scores for the selected priority actions only. A score must belong to one of them.
-    const selectedPriorityScores = (): Record<string, number | null> => {
-        const scores: Record<string, number | null> = {};
+    const selectedPriorityScores = (): Record<number, number | null> => {
+        const scores: Record<number, number | null> = {};
         for (const id of extractPriorityActions.value) {
             scores[id] = extractPriorityScores.value[id] ?? null;
         }
@@ -242,9 +242,10 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     watch(
         extractPriorityActions,
         (ids) => {
-            for (const id of Object.keys(extractPriorityScores.value)) {
-                if (!ids.includes(id)) {
-                    delete extractPriorityScores.value[id];
+            // Object.keys gives strings, but the priority action ids are numbers.
+            for (const key of Object.keys(extractPriorityScores.value)) {
+                if (!ids.includes(Number(key))) {
+                    delete extractPriorityScores.value[Number(key)];
                 }
             }
         },

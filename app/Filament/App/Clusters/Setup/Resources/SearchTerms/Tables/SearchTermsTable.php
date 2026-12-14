@@ -111,7 +111,8 @@ class SearchTermsTable
                         // Update or create
                         foreach ($submitted as $termData) {
                             if (! empty($termData['id'])) {
-                                SearchTerm::find($termData['id'])?->update(['phrase' => $termData['phrase']]);
+                                // Only a term of this priority action can be changed: the id comes from the browser.
+                                SearchTerm::where('priority_action_id', $record->id)->find($termData['id'])?->update(['phrase' => $termData['phrase']]);
                             } else {
                                 SearchTerm::create([
                                     'assessment_id' => $assessment->id,

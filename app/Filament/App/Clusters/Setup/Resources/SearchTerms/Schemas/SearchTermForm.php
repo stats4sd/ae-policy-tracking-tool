@@ -43,7 +43,7 @@ class SearchTermForm
             ->columns(1)
             ->components([
                 Select::make('priority_action_id')
-                    ->relationship('priorityAction', 'code_and_short_name')
+                    ->relationship('priorityAction', 'code_and_short_name', fn ($query) => $query->forAssessment(Filament::getTenant())->ordered())
                     ->required(),
                 ...$phraseInputs,
             ]);

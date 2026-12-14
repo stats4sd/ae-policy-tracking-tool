@@ -2,19 +2,59 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPriorityActionCode;
+use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * A priority action of one assessment. Every assessment has its own list, copied from the default list when the
+ * assessment is created. Never query this model without an assessment: use `$assessment->priorityActions()`.
+ */
 class PriorityAction extends Model
 {
     use HasFactory;
+    use HasPriorityActionCode;
 
-    protected $keyType = 'string';
+    protected static function booted(): void
+    {
+        // The database cascades when an assessment is deleted for good. This guard is for deleting a single priority action.
+        static::deleting(function (self $priorityAction) {
+            if ($priorityAction->isInUse()) {
+                throw new DomainException("Priority action {$priorityAction->code} still has extracts, statements or themes. Move or remove them first.");
+            }
+        });
+    }
 
-    public $incrementing = false;
+    /** Extracts, statements or themes are linked to this priority action. */
+    public function isInUse(): bool
+    {
+        return $this->extracts()->exists()
+            || $this->statements()->withoutGlobalScopes()->exists()
+            || $this->themes()->exists();
+    }
+
+    /** @param Builder<static> $query */
+    public function scopeForAssessment(Builder $query, Assessment|int $assessment): void
+    {
+        $query->where($query->qualifyColumn('assessment_id'), $assessment instanceof Assessment ? $assessment->getKey() : $assessment);
+    }
+
+    /** @return BelongsTo<Assessment, $this> */
+    public function assessment(): BelongsTo
+    {
+        return $this->belongsTo(Assessment::class);
+    }
+
+    /** @return BelongsTo<DefaultPriorityAction, $this> */
+    public function defaultPriorityAction(): BelongsTo
+    {
+        return $this->belongsTo(DefaultPriorityAction::class);
+    }
 
     public function recommendation(): BelongsTo
     {
@@ -37,12 +77,6 @@ class PriorityAction extends Model
     public function searchTerms(): HasMany
     {
         return $this->hasMany(SearchTerm::class);
-    }
-
-    /** @return HasMany<DefaultSearchTerm, $this> */
-    public function defaultSearchTerms(): HasMany
-    {
-        return $this->hasMany(DefaultSearchTerm::class);
     }
 
     /** @return HasMany<Theme, $this> */

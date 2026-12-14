@@ -7,6 +7,7 @@ use App\Models\Extract;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ExtractController extends Controller
@@ -55,7 +56,11 @@ class ExtractController extends Controller
         $validated = $request->validate([
             'verified' => 'boolean',
             'priority_actions' => 'array',
-            'priority_actions.*' => 'exists:priority_actions,id',
+            // Only the priority actions of the extract's own assessment.
+            'priority_actions.*' => [
+                'integer',
+                Rule::exists('priority_actions', 'id')->where('assessment_id', $extract->policyDocument?->assessment_id),
+            ],
             'priority_action_scores' => 'array',
             'priority_action_scores.*' => 'nullable|integer|exists:scores,id',
         ]);

@@ -88,7 +88,7 @@ class Extract extends Model
     /**
      * Score for each priority action: [priority action id => score id or null].
      *
-     * @return array<string, int|null>
+     * @return array<int, int|null>
      */
     public function priorityActionScores(): array
     {
@@ -100,8 +100,8 @@ class Extract extends Model
     /**
      * Sync the priority actions and their scores in one go.
      *
-     * @param  array<int, string>  $priorityActionIds
-     * @param  array<string, int|null>|null  $scores  keyed by priority action id. When null, existing scores are kept.
+     * @param  array<int, int>  $priorityActionIds
+     * @param  array<int, int|null>|null  $scores  keyed by priority action id. When null, existing scores are kept.
      */
     public function syncPriorityActions(array $priorityActionIds, ?array $scores = null): void
     {

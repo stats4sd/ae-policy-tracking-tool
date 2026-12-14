@@ -59,7 +59,7 @@
                                 class="mr-2"
                                 :class="priorityActionClass(extract, priorityAction)"
                             >
-                                {{ priorityAction }}
+                                {{ priorityActionCodes[priorityAction] ?? priorityAction }}
                             </span>
                             <span
                                 v-if="extract.priority_actions?.length == 0"
@@ -112,10 +112,15 @@ const props = defineProps({
         type: Array<{ id: number; group: string | null }>,
         default: () => [],
     },
+    // priority action id => code. The badges show the code, not the id.
+    priorityActionCodes: {
+        type: Object as () => Record<number, string>,
+        default: () => ({}),
+    },
 });
 
 // The colour follows the score the extract has for that priority action.
-const priorityActionClass = (extract: Extract, priorityActionId: string) => {
+const priorityActionClass = (extract: Extract, priorityActionId: number) => {
     const scoreId = extract.priority_action_scores?.[priorityActionId];
     const group = props.scores.find((score) => score.id === scoreId)?.group;
 

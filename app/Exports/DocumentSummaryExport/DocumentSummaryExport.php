@@ -13,7 +13,7 @@ class DocumentSummaryExport implements WithMultipleSheets
     public function sheets(): array
     {
 
-        $recommendations = Recommendation::with('priorityActions')->get();
+        $recommendations = Recommendation::all();
 
         $sheets = [
             new DocumentSummaryList($this->assessment),
