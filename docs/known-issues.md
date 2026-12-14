@@ -8,7 +8,8 @@ Issues found but not fixed yet. Add new ones at the top. Move an entry to "Resol
 
 - **Found:** 2026-12-14, by rendering every page, relation manager, table action modal and export against the dev database.
 - **State:** in the dev copy, 3,683 of 4,563 extracts have no `page_number` (old automatic extracts of assessments 10, 11, 12 and 14, created before pages existed). The code now copes with this: the Review Extracts page, the exports and the viewer API work, and the page column is empty for these extracts.
-- **To fix the data:** run `php artisan app:migrate-extracts-to-pages`. It needs the original PDF files and the Python environment (`venv`), deletes and re-creates the page records of each document, and converts the offsets. Run it on a copy first.
+- **Decision (2026-12-14):** leave these extracts as they are. They are old test data and the code copes with them.
+- **If it is ever needed, to fix the data:** run `php artisan app:migrate-extracts-to-pages`. It needs the original PDF files and the Python environment (`venv`), deletes and re-creates the page records of each document, and converts the offsets. Run it on a copy first.
 - **To check on staging:** `SELECT COUNT(*) FROM extracts WHERE page_number IS NULL`, and `SELECT COUNT(*) FROM policy_documents WHERE language_id IS NULL`.
 
 ## Resolved
