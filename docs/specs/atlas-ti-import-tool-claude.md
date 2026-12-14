@@ -715,7 +715,7 @@ Using the Kenya project as the fixture:
 ## 14\. Suggested delivery order
 
 1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6.
-2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 except the Setup screen: tables, data migration, creation hook, scoping of every query, viewer, admin default list. Left: the Setup screen for assessment admins (add, rename, renumber, delete). Deliverable on its own.
+2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 to 2026-12-14: tables, data migration, creation hook, scoping of every query, viewer, admin default list, and the Setup screen for assessment admins (add, rename, renumber, delete; Setup > Priority Actions). Table actions in Filament ignore the resource's canEdit/canDelete, so each action is authorized explicitly. Search term editing stays open to all members.
 3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6.
 4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
 5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
