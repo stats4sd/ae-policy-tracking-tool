@@ -8,7 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-/** A coded quotation of the source project. Uncoded quotations are counted in the report, not staged. */
+/**
+ * A coded quotation of the source project. Uncoded quotations are counted in the report, not staged.
+ *
+ * @property ImportQuotationStatus $status
+ */
 class ImportQuotation extends Model
 {
     use HasFactory;

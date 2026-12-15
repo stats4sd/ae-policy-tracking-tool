@@ -1,0 +1,50 @@
+<?php
+
+use App\Enums\ImportStatus;
+use App\Imports\ImportParseRunner;
+use App\Models\Import;
+use App\Models\ImportCode;
+use App\Models\ImportDocument;
+use App\Models\ImportDocumentPage;
+use App\Models\ImportQuotation;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Acceptance numbers for the real Kenya project written to the staging tables (spec sections 3 and 12). Runs only
+ * where the large file exists. Set KENYA_ATLASTI to use another copy.
+ */
+it('stages the Kenya project with the numbers in the spec', function () {
+    $path = getenv('KENYA_ATLASTI') ?: base_path('documents/Kenya 2026/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti');
+    is_file($path) || $this->markTestSkipped('The Kenya project file is not available.');
+
+    $import = Import::factory()->create(['stored_path' => $path, 'content_hash' => null, 'source_project_id' => null, 'source_version' => null]);
+    $import = app(ImportParseRunner::class)->run($import);
+    $r = $import->report;
+
+    expect($import->status)->toBe(ImportStatus::AwaitingMapping)->and($import->error)->toBeNull()
+        ->and(ImportDocument::count())->toBe(86)
+        ->and(ImportDocument::where('include', true)->count())->toBe(85)
+        ->and(ImportDocument::whereNotNull('duplicate_of_id')->count())->toBe(1)
+        ->and((int) ImportDocument::sum('page_count'))->toBe(6032)
+        ->and(ImportDocumentPage::count())->toBe(5975)
+        ->and(ImportCode::count())->toBe(29)
+        ->and((int) ImportCode::sum('quotation_count'))->toBe(5653)
+        ->and(ImportQuotation::count())->toBe(2678)
+        ->and(DB::table('import_code_quotation')->count())->toBe(5653)
+        ->and(ImportQuotation::whereColumn('end_page', '>', 'start_page')->count())->toBe(300)
+        ->and(ImportQuotation::whereNotNull('comment')->count())->toBe(14)
+        ->and(ImportQuotation::where('text', '')->count())->toBe(0)
+        ->and($r['documents']['total'])->toBe(86)->and($r['documents']['distinct_files'])->toBe(85)
+        ->and($r['quotations']['in_source'])->toBe(4665)->and($r['quotations']['coded'])->toBe(2678)->and($r['quotations']['uncoded'])->toBe(1987)
+        ->and($r['quotations']['unsupported_count'])->toBe(0)
+        ->and($r['codes']['by_kind'])->toEqual(['priority_action' => 16, 'score' => 12, 'constraint' => 1, 'unknown' => 0])
+        ->and($r['codes']['unused'])->toBe([])
+        ->and($r['codings'])->toBe(5653)
+        ->and($r['warnings'])->toBe([])
+        ->and($r['documents']['without_text_layer'])->toBe(['National Agrifood systems Investment Plan (NASIP) 2026-2027']);
+
+    // The longest page text and quotation survive the round trip through the database unchanged.
+    $longest = ImportDocumentPage::orderByRaw('LENGTH(source_text) desc')->first();
+    expect(strlen($longest->source_text))->toBe(11404);
+    expect(strlen(ImportQuotation::orderByRaw('LENGTH(text) desc')->first()->text))->toBe(9759);
+});

@@ -9,7 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** One run of the source importer for one assessment: from the uploaded project file to a finished or rolled back import. */
+/**
+ * One run of the source importer for one assessment: from the uploaded project file to a finished or rolled back import.
+ *
+ * @property ImportStatus $status
+ */
 class Import extends Model
 {
     use HasFactory;

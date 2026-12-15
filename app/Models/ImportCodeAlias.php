@@ -6,7 +6,11 @@ use App\Enums\ImportCodeTarget;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A confirmed mapping of a code name, reused in later imports. */
+/**
+ * A confirmed mapping of a code name, reused in later imports.
+ *
+ * @property ImportCodeTarget $target_type
+ */
 class ImportCodeAlias extends Model
 {
     protected function casts(): array

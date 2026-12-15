@@ -9,7 +9,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-/** A code of the source project and what it is mapped to on the platform. */
+/**
+ * A code of the source project and what it is mapped to on the platform.
+ *
+ * @property ImportCodeTarget $target_type
+ * @property ImportMatchStatus $match_status
+ */
 class ImportCode extends Model
 {
     use HasFactory;
