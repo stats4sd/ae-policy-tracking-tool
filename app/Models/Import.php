@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One run of the source importer for one assessment: from the uploaded project file to a finished or rolled back import.
  *
  * @property ImportStatus $status
+ * @property array<string, mixed>|null $report
+ * @property array<int, array<string, mixed>>|null $priority_action_snapshot
  */
 class Import extends Model
 {
