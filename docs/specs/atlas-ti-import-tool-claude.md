@@ -167,9 +167,10 @@ Only the first of three layers depends on Atlas.ti.
 ```php
 interface ProjectParser
 {
+    public function format(): string;                     // key such as "atlasti"
     public function supports(string $path): bool;         // format and version gate
     public function parse(string $path): ParsedProject;   // normalised, source-neutral
-    public function openDocument(ParsedDocument $d);      // stream of the original PDF
+    public function openDocument(string $path, ParsedDocument $d); // stream of the original PDF (the adapter keeps no state, so it needs the path)
 }
 ```
 
@@ -667,6 +668,7 @@ Using the Kenya project as the fixture:
 
 *   Parse reports 86 documents (85 distinct PDFs), 4,665 quotations, 2,678 coded, 29 codes, 5,653 codings.
 *   Recovered text equals the Atlas text for all 2,678 coded quotations. The CFRA workbook is usable as a test oracle here even though it is not an import source.
+    *   Checked 2026-12-16 against the workbook's `Consolidated` sheet (`tests/Unit/Imports/KenyaOracleTest.php`). 2,078 quotations are identical ignoring white space, the figure in section 3. 13 differ: 12 only by a bullet glyph (the workbook shows a symbol-font character, the PLUT file a private-use character) and 1 because the workbook text was shortened by hand. Start and end pages agree for every row where Excel did not turn the reference into a date. Two workbook IDs are no longer coded in the project, and four were turned into times by Excel (for example `87:3`). The workbook is an earlier export.
 *   The mapping screen cannot be confirmed while any code is red or amber-unconfirmed, and must be confirmed by a person when every code is green.
 *   A number-only match is never green and never pre-fills a default link.
 *   After mapping is confirmed, the assessment's priority actions are the 16 from the Kenya code frame, numbered as in Atlas except the two `CFS_` codes, which have the numbers given in mapping. Each sits under the recommendation of its leading number, so `5.1` and `5.3` are under recommendation 5. No other assessment's priority actions, keywords or extracts have changed.
@@ -729,9 +731,9 @@ Using the Kenya project as the fixture:
 
 ## 14\. Suggested delivery order
 
-1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6.
+1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6. Built 2026-12-15 to 2026-12-16: adapter contract and registry, safe archive reader, PLUT reader, comment decoder, Atlas.ti parser (`app/Imports`), the eight staging tables and models, `ImportStager`, `ImportReportBuilder`, `ImportParseRunner` and `ParseImportJob`, and `import:run` with `--dry-run`, `--json`, `--queue` and `--user`. Decisions taken: a document with a zero-page text file is kept as a document without a text layer; `imports.stored_path` is the path of the file as given (checked again at build); only the project version `26.0.102` is accepted until another sample is tested; duplicate and unsupported documents are staged with `include` off. Not built: any screen (step 5 onward), roll back, upload.
 2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 to 2026-12-14: tables, data migration, creation hook, scoping of every query, viewer, admin default list, and the Setup screen for assessment admins (add, rename, renumber, delete; Setup > Priority Actions). Table actions in Filament ignore the resource's canEdit/canDelete, so each action is authorized explicitly. Search term editing stays open to all members.
-3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6.
+3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6. Done: the migration, API validation, controller output, the viewer (start and end pages from the selection, per-page rendering) and the table and export display were built 2026-12-07. Completed 2026-12-16: the end offset must be greater than the start offset on a single page, offsets cannot be negative, the end page cannot be beyond the document's last page, an end page equal to the start page is stored as null, `Extract::overlappingPage()`, and the page in the sidebar list keys. Not done: an automated viewer test. The project has no JavaScript test runner. Overlap (5.6) is still open.
 4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
 5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
 6.  **Build.** Document creation, the anchoring service (independent of the source), extract creation including cross-page quotations, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents.

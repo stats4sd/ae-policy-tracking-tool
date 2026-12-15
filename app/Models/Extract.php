@@ -27,12 +27,30 @@ class Extract extends Model
     protected static function booted()
     {
         // Always order extracts by start_offset within a policy document
+        // An extract that ends on its own first page is a single-page extract: end_page_number stays null (spec 5.6).
+        static::saving(function (self $extract) {
+            if ($extract->end_page_number !== null && $extract->end_page_number === $extract->page_number) {
+                $extract->end_page_number = null;
+            }
+        });
+
         static::addGlobalScope(function (Builder $query) {
             $query
                 ->orderBy('extracts.policy_document_id', 'asc')
                 ->orderBy('extracts.page_number', 'asc')
                 ->orderBy('extracts.start_offset', 'asc');
         });
+    }
+
+    /**
+     * Extracts that cover page N: they start on it, end on it, or run across it.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeOverlappingPage(Builder $query, int $page): void
+    {
+        $query->where('extracts.page_number', '<=', $page)
+            ->whereRaw('COALESCE(extracts.end_page_number, extracts.page_number) >= ?', [$page]);
     }
 
     /**
