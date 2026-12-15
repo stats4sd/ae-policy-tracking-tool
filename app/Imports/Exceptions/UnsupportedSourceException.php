@@ -10,6 +10,9 @@ use RuntimeException;
  */
 class UnsupportedSourceException extends RuntimeException
 {
+    /** Exception code for an unknown format version: callers that tolerate a damaged part must still stop on this one. */
+    public const VERSION = 1;
+
     public static function unknownFormat(string $format, array $known): self
     {
         return new self(sprintf(
@@ -32,7 +35,7 @@ class UnsupportedSourceException extends RuntimeException
             $format,
             $version,
             implode(', ', $supported),
-        ));
+        ), self::VERSION);
     }
 
     public static function damaged(string $format, string $reason): self

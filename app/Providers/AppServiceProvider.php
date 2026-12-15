@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Filament\App\Pages\RegisterAssessment;
 use App\Filament\App\Resources\PolicyDocuments\Pages\ReviewPolicyDocument;
+use App\Imports\Atlasti\AtlastiProjectParser;
 use App\Imports\ProjectParserRegistry;
 use Eloquent;
 use Filament\Auth\Pages\Login;
@@ -20,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Import source adapters are registered here (one per file format).
-        $this->app->singleton(ProjectParserRegistry::class, fn () => new ProjectParserRegistry);
+        $this->app->singleton(ProjectParserRegistry::class, fn () => (new ProjectParserRegistry)->register(new AtlastiProjectParser));
     }
 
     /**

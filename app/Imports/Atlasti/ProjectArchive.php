@@ -92,7 +92,7 @@ final class ProjectArchive
             if (isset($this->sizes[$name])) {
                 throw UnsupportedSourceException::damaged('Atlas.ti', "the entry name \"{$name}\" appears twice.");
             }
-            if (($stat['encryption_method'] ?? 0) !== 0) {
+            if ($stat['encryption_method'] !== 0) {
                 throw UnsupportedSourceException::damaged('Atlas.ti', "the entry \"{$name}\" is encrypted.");
             }
 
