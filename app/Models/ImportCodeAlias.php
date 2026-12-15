@@ -10,12 +10,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A confirmed mapping of a code name, reused in later imports.
  *
  * @property ImportCodeTarget $target_type
+ * @property bool $links_to_default
  */
 class ImportCodeAlias extends Model
 {
     protected function casts(): array
     {
-        return ['target_type' => ImportCodeTarget::class];
+        return ['target_type' => ImportCodeTarget::class, 'links_to_default' => 'boolean'];
     }
 
     /** @return BelongsTo<DefaultPriorityAction, $this> */

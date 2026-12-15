@@ -11,6 +11,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * The default list of priority actions, managed by platform admins. Each new assessment gets a copy of it
  * (see Assessment::copyDefaultPriorityActions). Changing the default list does not change existing assessments.
+ *
+ * @property int $id
+ * @property int $recommendation_id
+ * @property string $code
+ * @property int $number
+ * @property string $name
+ * @property string $short_name
  */
 class DefaultPriorityAction extends Model
 {
