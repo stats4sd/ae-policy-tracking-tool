@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property ImportStatus $status
  * @property array<string, mixed>|null $report
- * @property array<int, array<string, mixed>>|null $priority_action_snapshot
+ * @property array<string, mixed>|null $priority_action_snapshot The assessment's priority actions and keywords as they were when the mapping was confirmed.
+ * @property array<int, int>|null $kept_priority_action_ids
  */
 class Import extends Model
 {
@@ -26,6 +27,7 @@ class Import extends Model
             'status' => ImportStatus::class,
             'report' => 'array',
             'priority_action_snapshot' => 'array',
+            'kept_priority_action_ids' => 'array',
             'parse_started_at' => 'datetime',
             'parsed_at' => 'datetime',
             'mapping_confirmed_at' => 'datetime',
@@ -65,6 +67,12 @@ class Import extends Model
     public function codes(): HasMany
     {
         return $this->hasMany(ImportCode::class);
+    }
+
+    /** Whether a person has confirmed the code and document mapping (spec 6.3). */
+    public function isMappingConfirmed(): bool
+    {
+        return $this->mapping_confirmed_at !== null;
     }
 
     /** @return HasMany<ImportQuotation, $this> */

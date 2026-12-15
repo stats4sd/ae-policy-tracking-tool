@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\ImportStatus;
 use App\Imports\Exceptions\UnsupportedSourceException;
 use App\Imports\ImportParseRunner;
+use App\Imports\Mapping\ImportAutoMapper;
 use App\Imports\ProjectParserRegistry;
 use App\Jobs\ParseImportJob;
 use App\Models\Assessment;
@@ -116,7 +117,11 @@ class ImportRun extends Command
             return self::FAILURE;
         }
 
-        $this->output($json, ['import_id' => $import->id, 'status' => $import->status->value, 'report' => $import->report], $import->report, "Import #{$import->id} is ready for mapping (status: {$import->status->value}).");
+        $mapping = app(ImportAutoMapper::class)->summary($import);
+        $this->output($json, ['import_id' => $import->id, 'status' => $import->status->value, 'mapping' => $mapping, 'report' => $import->report], $import->report, "Import #{$import->id} is ready for mapping (status: {$import->status->value}).");
+        if (! $json) {
+            $this->line(sprintf('Proposed mapping: %d matched, %d suggested, %d new, %d not mapped. Show it with: php artisan import:map %d', $mapping['matched'], $mapping['suggested'], $mapping['new'], $mapping['unmapped'], $import->id));
+        }
 
         return self::SUCCESS;
     }
