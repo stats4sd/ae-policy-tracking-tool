@@ -115,4 +115,30 @@ describe('Extract model', function () {
         expect($extract->statements()->withoutGlobalScopes()->count())->toBe(1);
     });
 
+    it('finds the extracts that cover a page', function () {
+        $document = PolicyDocument::factory()->create();
+        $make = fn (int $page, ?int $end) => Extract::factory()->create(['policy_document_id' => $document->id, 'page_number' => $page, 'end_page_number' => $end]);
+        $single = $make(5, null);
+        $crossing = $make(4, 6);
+        $before = $make(2, 3);
+        $after = $make(7, 8);
+        $startsHere = $make(5, 7);
+
+        expect(Extract::overlappingPage(5)->pluck('id')->all())->toEqualCanonicalizing([$single->id, $crossing->id, $startsHere->id])
+            ->and(Extract::overlappingPage(6)->pluck('id')->all())->toEqualCanonicalizing([$crossing->id, $startsHere->id])
+            ->and(Extract::overlappingPage(3)->pluck('id')->all())->toBe([$before->id])
+            ->and(Extract::overlappingPage(1)->count())->toBe(0)
+            ->and(Extract::overlappingPage(9)->count())->toBe(0);
+    });
+
+    it('keeps end_page_number null when it equals the page number', function () {
+        $extract = Extract::factory()->create(['page_number' => 3, 'end_page_number' => 3]);
+        expect($extract->fresh()->end_page_number)->toBeNull();
+
+        $extract->update(['end_page_number' => 4]);
+        expect($extract->fresh()->end_page_number)->toBe(4);
+
+        $extract->update(['end_page_number' => 3]);
+        expect($extract->fresh()->end_page_number)->toBeNull();
+    });
 });

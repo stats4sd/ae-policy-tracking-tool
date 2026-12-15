@@ -3,6 +3,7 @@
 use App\Models\Assessment;
 use App\Models\Extract;
 use App\Models\PolicyDocument;
+use App\Models\PolicyDocumentPage;
 use App\Models\PriorityAction;
 use App\Models\Score;
 use App\Models\User;
@@ -73,6 +74,72 @@ describe('POST /extracts', function () {
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('end_page_number');
+    });
+
+    it('stores an extract that runs over three pages', function () {
+        $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 4,
+                'end_page_number' => 6,
+                'extract' => 'End of page 4, all of page 5, start of page 6.',
+                'start_offset' => 1500,
+                'end_offset' => 25,
+                'color' => 'yellow',
+            ])
+            ->assertCreated();
+
+        $extract = Extract::where('policy_document_id', $this->document->id)->firstOrFail();
+        expect($extract->pageRange())->toBe('4–6')->and($extract->end_offset)->toBe(25);
+    });
+
+    it('allows a smaller end offset when the extract crosses pages, but not on a single page', function (?int $endPage, bool $valid) {
+        $response = $this->actingAs($this->user)->postJson('/extracts', [
+            'policy_document_id' => $this->document->id,
+            'page_number' => 9,
+            'end_page_number' => $endPage,
+            'extract' => 'Text',
+            'start_offset' => 500,
+            'end_offset' => 40,
+            'color' => 'yellow',
+        ]);
+
+        $valid ? $response->assertCreated() : $response->assertUnprocessable()->assertJsonValidationErrors('end_offset');
+    })->with([
+        'no end page' => [null, false],
+        'end page equal to start page' => [9, false],
+        'end page after start page' => [10, true],
+    ]);
+
+    it('rejects an end offset equal to the start offset on a single page, and a negative offset', function () {
+        $base = ['policy_document_id' => $this->document->id, 'page_number' => 1, 'extract' => 'Text', 'color' => 'yellow'];
+
+        $this->actingAs($this->user)->postJson('/extracts', $base + ['start_offset' => 7, 'end_offset' => 7])->assertJsonValidationErrors('end_offset');
+        $this->actingAs($this->user)->postJson('/extracts', $base + ['start_offset' => -1, 'end_offset' => 7])->assertJsonValidationErrors('start_offset');
+    });
+
+    it('stores an end page equal to the start page as a single-page extract', function () {
+        $this->actingAs($this->user)->postJson('/extracts', [
+            'policy_document_id' => $this->document->id,
+            'page_number' => 9,
+            'end_page_number' => 9,
+            'extract' => 'Text',
+            'start_offset' => 0,
+            'end_offset' => 4,
+            'color' => 'yellow',
+        ])->assertCreated();
+
+        expect(Extract::firstOrFail()->end_page_number)->toBeNull();
+    });
+
+    it('rejects an end page the document does not have, when the document has pages', function () {
+        PolicyDocumentPage::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 1]);
+        PolicyDocumentPage::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 2]);
+        $payload = ['policy_document_id' => $this->document->id, 'page_number' => 2, 'extract' => 'Text', 'start_offset' => 10, 'end_offset' => 3, 'color' => 'yellow'];
+
+        $this->actingAs($this->user)->postJson('/extracts', $payload + ['end_page_number' => 3])
+            ->assertUnprocessable()->assertJsonValidationErrors('end_page_number');
+        $this->actingAs($this->user)->postJson('/extracts', ['page_number' => 1] + $payload + ['end_page_number' => 2])->assertCreated();
     });
 
     it('formats the page range of an extract', function () {
