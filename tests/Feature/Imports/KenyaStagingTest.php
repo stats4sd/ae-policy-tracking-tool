@@ -2,6 +2,8 @@
 
 use App\Enums\ImportStatus;
 use App\Imports\ImportParseRunner;
+use App\Imports\ImportStager;
+use App\Imports\ProjectParserRegistry;
 use App\Models\Import;
 use App\Models\ImportCode;
 use App\Models\ImportDocument;
@@ -42,6 +44,12 @@ it('stages the Kenya project with the numbers in the spec', function () {
         ->and($r['codings'])->toBe(5653)
         ->and($r['warnings'])->toBe([])
         ->and($r['documents']['without_text_layer'])->toBe(['National Agrifood systems Investment Plan (NASIP) 2026-2027']);
+
+    // Staging the same project again leaves exactly the same rows (a retry never duplicates anything).
+    $counts = fn () => [ImportDocument::count(), ImportDocumentPage::count(), ImportCode::count(), ImportQuotation::count(), DB::table('import_code_quotation')->count()];
+    $before = $counts();
+    app(ImportStager::class)->stage($import, app(ProjectParserRegistry::class)->get('atlasti')->parse($path));
+    expect($counts())->toBe($before);
 
     // The longest page text and quotation survive the round trip through the database unchanged.
     $longest = ImportDocumentPage::orderByRaw('LENGTH(source_text) desc')->first();
