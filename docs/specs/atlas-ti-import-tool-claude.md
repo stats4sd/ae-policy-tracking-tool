@@ -2,6 +2,7 @@
 
 *   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13). Revised 2026-12-03: the extract model decision (cross-page extracts through a nullable `end_page_number`, offsets stay per page) and a source-independent design (a core plus one source adapter per tool, Atlas.ti first) are applied. See sections 4.1, 5.6, 7, 9 and 14.
 *   **Branch:** `importer`
+*   **Delivery status:** section 14 (checked against the code on 2026-12-15). Steps 1 to 4 are built, except the items listed there as open. Mapping, build, review and upload (steps 5 to 8) are not started.
 *   **Reference project:** `documents/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti` (ATLAS.ti for Windows 26.1.2, file format 26.0.102)
 *   **Scoring references:** `docs/CFS Policy Tracking Scoring System.md` (the agreed scoring system, including aggregation), which draws on `documents/Scoring System Doc 1.docx` and `documents/Scoring System Doc 2.docx`
 
@@ -199,6 +200,7 @@ These block a useful import but are not part of the import code.
 *   Two places hard-code the old scheme and must change: `app/Filament/App/Resources/Extracts/Tables/ExtractTable.php:63-68` (colours by score value 2 and -1) and `resources/js/components/ExtractsSidebar.vue:61-63` (colours by `score_id` 2 and 3). Both now colour by the score's `group`. Done 2026-12-07.
 *   Scores on the old scheme do not translate. The three old rows are replaced, and the score is cleared on any existing extract (the foreign key is set to null when a score is deleted). Existing assessments will be reassessed.
 *   `scores` gets a required `group` field: alignment (1 to 4), going beyond (5), perverse incentive (-1 to -4), constraint. Aggregation then does not depend on the sign or size of the value.
+*   **Status: built 2026-12-07.** Migration (`group`, `description`, nullable `score`), `ScoreGroup` enum, `ScoresTableSeeder` (the nine scores and `Constraint`, from the scoring document), colours by group in the extracts table and the viewer sidebar, and tests. The `group` column is still nullable in the database, although every seeded row has one. **Deploying:** the seeder replaces the old rows and clears the score on every existing extract, so it must be run once on each environment (`php artisan db:seed --class=ScoresTableSeeder`), after a backup. Production's current scores have not been checked (see `atlas-ti-import-phase1-inputs.md`, D5).
 
 ### 5.2 `Constraint`
 
@@ -261,7 +263,7 @@ Where it does not simply carry over from keywords:
 | Table | Change |
 | --- | --- |
 | `default_priority_actions` | Built 2026-12-10. The default list, managed in the admin panel. Integer `id`, unique `code`, `number`, `name`, `short_name`, `recommendation_id`. |
-| `priority_actions` | Built 2026-12-10. `id`, `assessment_id` (cascade on delete), `recommendation_id` (required), `default_priority_action_id` (nullable, null on delete), `code`, `number`, `name`, `short_name`, the two generated `code_and_…` columns. Unique on (`assessment_id`, `code`). `import_id` is added in task A1, when the `imports` table exists. |
+| `priority_actions` | Built 2026-12-10. `id`, `assessment_id` (cascade on delete), `recommendation_id` (required), `default_priority_action_id` (nullable, null on delete), `code`, `number`, `name`, `short_name`, the two generated `code_and_…` columns. Unique on (`assessment_id`, `code`). `import_id` is not added yet. The `imports` table exists now, so it goes in with the mapping screen (step 5), which is the first code that creates actions with it. |
 | `default_search_terms` | `priority_action_id` becomes `default_priority_action_id` (integer, foreign key to `default_priority_actions`). |
 | `search_terms`, `themes`, `statements`, `extract_priority_action` | `priority_action_id` changes from the string code to the integer ID of the assessment's own row, with a real foreign key (cascade on delete and update; `themes` and `statements` had no foreign key before). |
 
@@ -304,7 +306,7 @@ Found by search, not exhaustive:
 *   `AppPanelProvider` navigation (`PriorityAction::orderBy('id')`, and the `?tab=` parameter, which is the code today).
 *   `RecommendationController@index` and `resources/js/composables/priorityActions.ts`: `/recommendations` returns the global list and has no assessment in the request. IDs are typed as strings in the front end.
 *   `ExtractController`, `PolicyDocumentController`, `ExtractTable`, `StatementEditor`, `ThemesForExtractsTable`, `SearchTermForm`, `AssessmentOverview`.
-*   Permissions: `assessment_user.is_admin` exists but nothing in `app/` reads it today. Restricting priority action editing and imports to assessment admins needs a policy built on it.
+*   Permissions: `assessment_user.is_admin` exists but nothing in `app/` read it when this was written. Restricting priority action editing and imports to assessment admins needs a policy built on it. Status 2026-12-15: `User::isAssessmentAdmin()` and `Assessment::admins()` exist (2026-12-07) and Setup > Priority Actions uses them. There is no screen that sets the flag, so nobody can be an assessment admin yet (section 14, step 4).
 *   Exports: `PriorityActionExport`, `RecommendationExport`, `AllRecommendationsExport`, `DocumentSummaryExport`.
 *   Admin panel: `PriorityActionResource` and the two relation managers become the default list. `ImportDefaultSearchTerms` command.
 *   Seeders, factories and tests.
@@ -318,6 +320,8 @@ Two existing defects go away with this change. Both were found by reading the co
 
 `PolicyDocument::verifiedExtracts()` chains `->where('verified', true)->orWhere('automatic', false)` without grouping. The generated count query is `(policy_documents.id = extracts.policy_document_id and verified = ? or automatic = ?)`, so every document's "verified extracts" count includes every non-automatic extract in the database. An import adds thousands of non-automatic extracts. Fix by grouping the condition, as `Assessment::verifiedExtracts()` already does.
 
+**Status: fixed 2026-12-04** (`PolicyDocument::verifiedExtracts()` now groups the condition) and tested in `PolicyDocumentTest`.
+
 ### 5.5 Document type
 
 Policy documents have no type today. Atlas projects group documents by instrument (Kenya: Acts, Policies, and "Strategies, Plans and Constitution"), and the scoring document leaves open whether aggregation is per instrument.
@@ -325,6 +329,7 @@ Policy documents have no type today. Atlas projects group documents by instrumen
 *   New reference table `document_types` (name): one global list, managed by platform admins like recommendations.
 *   Nullable `policy_documents.document_type_id`. Added to the normal document upload and edit forms, to the document list as a column and filter, and to the exports.
 *   Proposed seed: Act, Policy, Strategy or plan, Constitution, Other. Kenya's combined group would then need splitting by hand for the constitution. The contents of the list are to be confirmed with the team.
+*   **Status: built 2026-12-07.** Tables, `DocumentType` model, `DocumentTypesTableSeeder` with the proposed list, an admin screen (Admin panel > Document types), a select on the document form, a column and a filter on the document list, and a column in the Policy Documents export. The bulk upload page does not ask for a type: documents uploaded there have none until edited. The list itself is not yet confirmed with the team (open question 2). The seeder has to be run on each environment (`php artisan db:seed --class=DocumentTypesTableSeeder`).
 
 ### 5.6 Extract model review
 
@@ -625,6 +630,17 @@ Staging rows are kept after completion. They are the provenance record: the orig
 | `document_types` (new), `policy_documents.document_type_id` | document type | Section 5.5 |
 | `priority_actions` and the tables that reference it | per-assessment rows, `import_id` | Section 5.3 |
 
+Status 2026-12-15 of this section:
+
+| Item | Status |
+| --- | --- |
+| The eight staging tables, with their models, enums and factories | Built (step 1). `imports` already has `priority_action_snapshot`, and the staging tables already have `extract_id`, `policy_document_id` and `build_status` to point at what a build creates. |
+| `scores` change, `document_types` and `policy_documents.document_type_id`, `extracts.end_page_number`, per-assessment `priority_actions` | Built (steps 2 to 4) |
+| `extracts.import_quotation_id` | Not built. Needed by the build (step 6). |
+| `policy_documents.import_id` | Not built. Needed by the build (step 6): roll back, and the upload listener skipping the automatic search. |
+| `priority_actions.import_id` | Not built. Needed by the mapping screen (step 5): created actions carry it. |
+| Staged codes after parsing | All `unmapped`. The classifier (`CodeClassifier`) is used for the report only. Auto-mapping against the default list is step 5. |
+
 `extracts.extract` stays `TEXT`: the longest coded Kenya quotation is 9,759 bytes against a 65,535-byte limit.
 
 ## 10\. Implementation notes
@@ -635,7 +651,7 @@ Staging rows are kept after completion. They are the provenance record: the orig
 *   **Untrusted input.** Validate entry names against the expected patterns. Cap entry sizes and counts. Parse XML with network access and external entities off. Only pass files with a PDF signature to the media library.
 *   **Do not store or display** the `pass` attribute on the project's `hermUnit` element.
 *   **Idempotent jobs.** A retried document job must not duplicate extracts: key on `import_quotation_id`.
-*   **Who can import.** Starting an import, confirming the mapping, completing and rolling back: the assessment's admins and platform admins. Working through the review queue: any member of the assessment. `assessment_user.is_admin` is the flag. Nothing in `app/` checks it yet (5.3).
+*   **Who can import.** Starting an import, confirming the mapping, completing and rolling back: the assessment's admins and platform admins. Working through the review queue: any member of the assessment. `assessment_user.is_admin` is the flag. `User::isAssessmentAdmin()` checks it (built, used by Setup > Priority Actions). Nothing can set it from a screen yet, and no import action exists to protect (section 14, steps 4 and 5).
 
 ## 11\. Edge cases
 
@@ -668,7 +684,7 @@ Using the Kenya project as the fixture:
 
 *   Parse reports 86 documents (85 distinct PDFs), 4,665 quotations, 2,678 coded, 29 codes, 5,653 codings.
 *   Recovered text equals the Atlas text for all 2,678 coded quotations. The CFRA workbook is usable as a test oracle here even though it is not an import source.
-    *   Checked 2026-12-16 against the workbook's `Consolidated` sheet (`tests/Unit/Imports/KenyaOracleTest.php`). 2,078 quotations are identical ignoring white space, the figure in section 3. 13 differ: 12 only by a bullet glyph (the workbook shows a symbol-font character, the PLUT file a private-use character) and 1 because the workbook text was shortened by hand. Start and end pages agree for every row where Excel did not turn the reference into a date. Two workbook IDs are no longer coded in the project, and four were turned into times by Excel (for example `87:3`). The workbook is an earlier export.
+    *   Checked 2026-12-15 against the workbook's `Consolidated` sheet (`tests/Unit/Imports/KenyaOracleTest.php`). 2,078 quotations are identical ignoring white space, the figure in section 3. 13 differ: 12 only by a bullet glyph (the workbook shows a symbol-font character, the PLUT file a private-use character) and 1 because the workbook text was shortened by hand. Start and end pages agree for every row where Excel did not turn the reference into a date. Two workbook IDs are no longer coded in the project, and four were turned into times by Excel (for example `87:3`). The workbook is an earlier export.
 *   The mapping screen cannot be confirmed while any code is red or amber-unconfirmed, and must be confirmed by a person when every code is green.
 *   A number-only match is never green and never pre-fills a default link.
 *   After mapping is confirmed, the assessment's priority actions are the 16 from the Kenya code frame, numbered as in Atlas except the two `CFS_` codes, which have the numbers given in mapping. Each sits under the recommendation of its leading number, so `5.1` and `5.3` are under recommendation 5. No other assessment's priority actions, keywords or extracts have changed.
@@ -705,7 +721,7 @@ Using the Kenya project as the fixture:
 ### Open questions
 
 1.  Aggregation questions listed in `docs/CFS Policy Tracking Scoring System.md`, including whether results are per policy instrument. Left until they are discussed with the team. They do not block the import.
-2.  The contents of the document type list. (5.5)
+2.  The contents of the document type list. (5.5) The proposed list is seeded and in use. Not yet confirmed with the team.
 3.  Extract model: overlapping quotations. (5.6) Cross-page and a score for each priority action are decided.
 
 ### Resolved 2026-11-30
@@ -731,15 +747,35 @@ Using the Kenya project as the fixture:
 
 ## 14\. Suggested delivery order
 
-1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6. Built 2026-12-15 to 2026-12-16: adapter contract and registry, safe archive reader, PLUT reader, comment decoder, Atlas.ti parser (`app/Imports`), the eight staging tables and models, `ImportStager`, `ImportReportBuilder`, `ImportParseRunner` and `ParseImportJob`, and `import:run` with `--dry-run`, `--json`, `--queue` and `--user`. Decisions taken: a document with a zero-page text file is kept as a document without a text layer; `imports.stored_path` is the path of the file as given (checked again at build); only the project version `26.0.102` is accepted until another sample is tested; duplicate and unsupported documents are staged with `include` off. Not built: any screen (step 5 onward), roll back, upload.
+1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6. Built 2026-12-15: adapter contract and registry, safe archive reader, PLUT reader, comment decoder, Atlas.ti parser (`app/Imports`), the eight staging tables and models, `ImportStager`, `ImportReportBuilder`, `ImportParseRunner` and `ParseImportJob`, and `import:run` with `--dry-run`, `--json`, `--queue` and `--user`. Decisions taken: a document with a zero-page text file is kept as a document without a text layer; `imports.stored_path` is the path of the file as given (checked again at build); only the project version `26.0.102` is accepted until another sample is tested; duplicate and unsupported documents are staged with `include` off. Not built: any screen (step 5 onward), roll back, upload.
 2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 to 2026-12-14: tables, data migration, creation hook, scoping of every query, viewer, admin default list, and the Setup screen for assessment admins (add, rename, renumber, delete; Setup > Priority Actions). Table actions in Filament ignore the resource's canEdit/canDelete, so each action is authorized explicitly. Search term editing stays open to all members.
-3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6. Done: the migration, API validation, controller output, the viewer (start and end pages from the selection, per-page rendering) and the table and export display were built 2026-12-07. Completed 2026-12-16: the end offset must be greater than the start offset on a single page, offsets cannot be negative, the end page cannot be beyond the document's last page, an end page equal to the start page is stored as null, `Extract::overlappingPage()`, and the page in the sidebar list keys. Not done: an automated viewer test. The project has no JavaScript test runner. Overlap (5.6) is still open.
-4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
-5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
-6.  **Build.** Document creation, the anchoring service (independent of the source), extract creation including cross-page quotations, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents.
-7.  **Review queue.**
-8.  **Browser upload** with chunking.
-9.  **Second project.** Run Senegal or another project end to end and adjust. Add a second adapter only when a team asks for it and supplies a sample project, then review the adapter interface.
+3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6. Done: the migration, API validation, controller output, the viewer (start and end pages from the selection, per-page rendering) and the table and export display were built 2026-12-07. Completed 2026-12-15: the end offset must be greater than the start offset on a single page, offsets cannot be negative, the end page cannot be beyond the document's last page, an end page equal to the start page is stored as null, `Extract::overlappingPage()`, and the page in the sidebar list keys. Not done: an automated viewer test. The project has no JavaScript test runner. Overlap (5.6) is still open.
+4.  **Other prerequisites.** Built 2026-12-04 to 2026-12-07, except one item. Done: score scale with `Constraint` and the group field (5.1, 5.2); document type (5.5); the `verifiedExtracts` fix (5.4); authorisation on the extract API and the document endpoints (`ExtractRequest::authorize()`, and update, delete and the document routes check `isAccessibleBy`; tested in `ExtractControllerTest`); `Assessment::admins()` and `User::isAssessmentAdmin()`. **Not done: a way to set the assessment admin flag.** Every `assessment_user.is_admin` was 0 in the staging copy, and the Admin panel's members list hides the flag (the app's `UsersRelationManager` has an Edit action but no form fields, and no column). Until a platform admin can set it, only platform admins pass `isAssessmentAdmin()`, so Setup > Priority Actions is closed to assessment admins in practice. The policy for the import actions themselves is written with the first import screen (step 5). Also open: the scores and document types seeders have to be run on each environment (5.1, 5.5), and the type list is unconfirmed (open question 2).
+5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list. **Not started.** Parse leaves every code `unmapped`. Needs, besides the screen: auto-mapping (name matching against `default_priority_actions`, aliases), the confirm transaction with the snapshot, `priority_actions.import_id`, the import actions' policy, and the admin flag (step 4). The staging tables, `ImportCodeAlias`, `ImportDocumentGroupAlias` and `CodeClassifier` are ready.
+6.  **Build.** Document creation, the anchoring service (independent of the source), extract creation including cross-page quotations, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents. **Not started.** Needs `extracts.import_quotation_id` and `policy_documents.import_id` (migrations), a change to `NewPolicyDocumentUploaded` so imported documents skip the automatic search, the PDF stream from `ProjectParser::openDocument()` (built), and a real queue worker and the Python environment on the server (D7). The anchoring service does not depend on steps 4 and 5 and can be built and benchmarked first. The cross-page model (step 3) is ready for it.
+7.  **Review queue.** **Not started.** `import_quotations.flags` and `status` exist. Depends on build.
+8.  **Browser upload** with chunking. **Not started.** Needs the production limits (D7). The artisan route exists.
+9.  **Second project.** Run Senegal or another project end to end and adjust. Add a second adapter only when a team asks for it and supplies a sample project, then review the adapter interface. **Not started.** No second sample project has been received (I1, I2).
+
+### Status at 2026-12-15, and what is open
+
+| Step | Status | Open |
+| --- | --- | --- |
+| 1. Parser and staging | Built | Only version `26.0.102` is accepted. Roll back and upload do not exist yet. |
+| 2. Per-assessment priority actions | Built | Search term editing stays open to all members, by decision. |
+| 3. Cross-page extracts | Built | Overlap decision (5.6). No automated viewer test: the project has no JavaScript test runner. |
+| 4. Other prerequisites | Built, with one gap | Screen to set the assessment admin flag. Run the scores and document types seeders on each environment. Confirm the document type list. |
+| 5. Mapping screen | Not started | |
+| 6. Build | Not started | Dave's review of the anchoring and highlighting approach, which may change it (see `atlas-ti-import-tool-dave-notes.md`). Overlap decision. |
+| 7. Review queue | Not started | |
+| 8. Browser upload | Not started | |
+| 9. Second project | Not started | Senegal file and a second Atlas version (I1, I2). |
+
+Outside the numbered steps:
+
+*   **Production set-up (D7).** A queue worker, upload limits, and the Python environment (`venv`, pymupdf4llm) and Tesseract on the server. The existing page extraction job already needs the Python environment, so this is not new for imports, but the volume is (6,032 pages for Kenya).
+*   **`docs/specs/atlas-ti-import-tool-claude.zh-TW.md`** is a translation of an earlier version. It has not been kept in step with this file (for example, it still has one score per extract).
+*   The existing defects found in 5.3 (keywords of every assessment in the automatic search, theme and extract counts across assessments in `PriorityActionExport`) went away with per-assessment priority actions.
 
 ## Appendix A: PLUT file layout
 
