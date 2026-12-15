@@ -272,7 +272,7 @@ it('runs through the queued job', function () {
 
 it('keeps the previous staging rows when writing fails half way', function () {
     if (DB::getDriverName() !== 'mysql') {
-        $this->markTestSkipped('SQLite does not enforce column lengths, so this failure can only be provoked on MySQL.');
+        $this->markTestSkipped('MySQL only (expected skip on SQLite): SQLite does not enforce column lengths, so the failure cannot be provoked. Run with DB_CONNECTION=mysql DB_DATABASE=ae_rehearsal_test.');
     }
     $import = app(ImportParseRunner::class)->run(newImport(sampleProject()->write()));
     $before = ImportQuotation::count();
