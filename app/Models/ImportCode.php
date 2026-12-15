@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ImportCodeTarget;
+use App\Enums\ImportMatchStatus;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+/** A code of the source project and what it is mapped to on the platform. */
+class ImportCode extends Model
+{
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'group_names' => 'array',
+            'target_type' => ImportCodeTarget::class,
+            'match_status' => ImportMatchStatus::class,
+            'quotation_count' => 'integer',
+            'confirmed_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Import, $this> */
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(Import::class);
+    }
+
+    /** @return BelongsToMany<ImportQuotation, $this> */
+    public function quotations(): BelongsToMany
+    {
+        return $this->belongsToMany(ImportQuotation::class, 'import_code_quotation');
+    }
+
+    /** @return BelongsTo<DefaultPriorityAction, $this> */
+    public function defaultPriorityAction(): BelongsTo
+    {
+        return $this->belongsTo(DefaultPriorityAction::class);
+    }
+
+    /** @return BelongsTo<ImportCode, $this> */
+    public function mergeInto(): BelongsTo
+    {
+        return $this->belongsTo(ImportCode::class, 'merge_into_import_code_id');
+    }
+
+    /** @return BelongsTo<PriorityAction, $this> */
+    public function priorityAction(): BelongsTo
+    {
+        return $this->belongsTo(PriorityAction::class);
+    }
+
+    /** @return BelongsTo<Score, $this> */
+    public function score(): BelongsTo
+    {
+        return $this->belongsTo(Score::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by_id');
+    }
+}
