@@ -69,3 +69,11 @@ it('does not show the build and roll back actions to a member who is not an admi
 
     livewire(ViewImport::class, ['record' => $this->import->id])->assertForbidden();
 });
+
+it('asks for itself again every 5 seconds only while the build runs', function () {
+    $this->import->update(['status' => ImportStatus::Building]);
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertSeeHtml('wire:poll.5s');
+
+    $this->import->update(['status' => ImportStatus::AwaitingReview]);
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertDontSeeHtml('wire:poll.5s');
+});

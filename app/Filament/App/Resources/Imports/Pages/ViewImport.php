@@ -56,7 +56,8 @@ class ViewImport extends ViewRecord
     public function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Summary')->columns(1)->schema([
+            // While the build runs, the page asks for itself again every 5 seconds, so the summary and the buttons stay current.
+            Section::make('Summary')->columns(1)->poll(fn (): ?string => $this->record->status === ImportStatus::Building ? '5s' : null)->schema([
                 TextEntry::make('status')->badge(),
                 TextEntry::make('summary')
                     ->label('Codes')
