@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Imports\Anchoring\AnchorTier;
+use App\Imports\Anchoring\NormalisedText;
 use App\Imports\Anchoring\QuotationAnchorer;
 use App\Imports\Anchoring\StagedQuotationSegmenter;
 use App\Imports\Data\ParsedDocument;
@@ -98,6 +99,10 @@ class ImportAnchorBenchmark extends Command
                 $segments = $segmenter->cut($q->startPage, $q->endPage, $q->startIndex, $q->endIndex, $q->text, $document->pages ?? []);
                 $result = $anchorer->anchor($segments, $pages, $document->sourceRef);
                 $kind = $q->endPage > $q->startPage ? 'cross' : 'single';
+                $emptyPage = $result->tier === AnchorTier::PageOnly && NormalisedText::from($pages[$q->startPage] ?? '')->length < 50;
+                if ($emptyPage) {
+                    $totals[$kind]['page_only_empty'] = ($totals[$kind]['page_only_empty'] ?? 0) + 1;
+                }
                 $totals[$kind][$result->tier->value]++;
                 $totals[$kind]['total']++;
                 $doc[$result->tier->value]++;
@@ -124,6 +129,11 @@ class ImportAnchorBenchmark extends Command
             $this->summaryRow('Cross page', $totals['cross']),
             $this->summaryRow('All', $this->add($totals['single'], $totals['cross'])),
         ]);
+        $this->line(sprintf(
+            'Page only because the platform has (almost) no text on the quotation\'s first page: %d single page, %d cross page. Matching cannot fix these.',
+            $totals['single']['page_only_empty'] ?? 0,
+            $totals['cross']['page_only_empty'] ?? 0,
+        ));
         usort($rows, fn (array $a, array $b): int => $b[5] <=> $a[5]);
         $this->line('Documents with the most page-only quotations:');
         $this->table(['Document', 'Quotations', 'Exact', 'High', 'Approx.', 'Page only', 'Pages', 'Time'], array_slice($rows, 0, 12));
@@ -185,7 +195,9 @@ class ImportAnchorBenchmark extends Command
     /** @param array<string, int> $a @param array<string, int> $b @return array<string, int> */
     private function add(array $a, array $b): array
     {
-        return array_map(fn ($k) => $a[$k] + $b[$k], array_combine(array_keys($a), array_keys($a)));
+        $keys = ['total', 'exact', 'high', 'approximate', 'page_only'];
+
+        return array_combine($keys, array_map(fn ($k) => $a[$k] + $b[$k], $keys));
     }
 
     /** @param array<string, int> $t @return list<string|int> */

@@ -2,7 +2,7 @@
 
 *   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13). Revised 2026-12-03: the extract model decision (cross-page extracts through a nullable `end_page_number`, offsets stay per page) and a source-independent design (a core plus one source adapter per tool, Atlas.ti first) are applied. See sections 4.1, 5.6, 7, 9 and 14.
 *   **Branch:** `importer`
-*   **Delivery status:** section 14 (checked against the code on 2026-12-15). Steps 1 to 4 are built, and step 5 (auto-mapping and confirmation as services, the `import:map` command, and the mapping screen under Imports in the App panel). Build, review and upload are not started.
+*   **Delivery status:** section 14 (checked against the code on 2026-12-15). Steps 1 to 4 are built, the anchoring service and its benchmark (the first part of step 6), and step 5 (auto-mapping and confirmation as services, the `import:map` command, and the mapping screen under Imports in the App panel). The rest of the build, review and upload are not started.
 *   **Reference project:** `documents/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti` (ATLAS.ti for Windows 26.1.2, file format 26.0.102)
 *   **Scoring references:** `docs/CFS Policy Tracking Scoring System.md` (the agreed scoring system, including aggregation), which draws on `documents/Scoring System Doc 1.docx` and `documents/Scoring System Doc 2.docx`
 
@@ -565,6 +565,30 @@ Measured on 5 of the 86 Kenya documents (388 pages, 665 coded quotations), using
 *   There is a hard limit that better matching cannot remove: text Atlas could see that is not in the platform's page content at all. Causes seen: pymupdf4llm treats some table pages as pictures and `PolicyDocumentExtractContent` strips that "picture text"; headers and footers are excluded.
 *   A production implementation should be benchmarked on all 86 documents before the thresholds are fixed.
 
+### Built and benchmarked (2026-12-16)
+
+The anchoring service is built in `app/Imports/Anchoring` (`QuotationAnchorer`, `SegmentMatcher`, `NormalisedText`, `StagedQuotationSegmenter`). It works from text and page numbers only, so it does not depend on the source. Differences from the method above, found while building it:
+
+*   **Offsets are UTF-16 code units.** The viewer uses JavaScript string indexes, so a character outside the Basic Multilingual Plane (an emoji) counts as 2. `NormalisedText` keeps the map in those units, and `end_offset` is just after the last letter or digit found, so trailing punctuation is not highlighted.
+*   **Step 2b, stray characters at the ends.** If the whole segment is not found, up to 6 characters are taken off either end (a footnote number, a bullet) and the rest is searched whole (at least 20 characters). It grades as high when 85% or more is left.
+*   **Step 3 cuts a missing line in halves** (down to 16 characters) and keeps the matches that stay in the source's order and inside a window of three times the segment's length (dynamic programming). Lines that are still missing are tried in the gap between two matches, with pieces as short as 4 characters.
+*   **Running headers and footers.** On a quotation that crosses pages, up to three short lines at the top of the last segment (or the bottom of the first) that are not found are taken out of the denominator, because Atlas read the running header or footer and the platform leaves it out.
+*   **Middle pages are not matched**: they are shown whole. A short first or last segment (under 60 letters and digits) that is not found is dropped without a flag. A long one that is not found weakens the tier to approximate.
+
+**Benchmark.** `php artisan import:anchor-benchmark atlasti <file> --cache=<folder> --report=<json>` reads the project, extracts every PDF with the platform's own extraction (`PdfPageExtractor`, shared with the extraction job) and anchors every coded quotation. It does not touch the database. Result on the Kenya file: 74 documents with coded quotations (duplicates counted once), 2,669 coded quotations. Extraction took about 40 minutes on a 20-thread laptop (the Python step uses many cores); anchoring all quotations takes about 3 seconds.
+
+| Tier | Single page (2,370) | Cross page (299) | All (2,669) |
+| --- | --- | --- | --- |
+| Exact | 81.1% | 10.4% | 73.1% |
+| High | 4.3% | 29.4% | 7.2% |
+| Approximate | 3.1% | 39.1% | 7.2% |
+| Page only | 11.5% | 21.1% | 12.6% |
+
+*   About 85% of single-page quotations get a trusted highlight (exact or high), against 82% in the prototype. Cross-page quotations improved from 15% to 40% trusted. The first version of the cross-page rule gave 28%; the header and footer rule and step 2b account for the rest.
+*   **Most page-only cases are not matching failures.** 145 of the 272 single-page ones and 28 of the 63 cross-page ones are on pages where the platform holds almost no text (pictures or scanned tables that `PolicyDocumentExtractContent` strips, for example the National Agroecology Strategy, where pages 44 to 46 are empty). Of the other 127 single-page cases, 74 have most of their words on the page but in a different order (table cells joined with `<br>` and `|`) or with OCR errors (the Sugar Act scan). The other 53 were not looked at one by one.
+*   **Next improvement, if wanted:** a word-level fallback that finds the stretch of the page with the most of the quotation's words would turn most of the reordered-table cases into approximate highlights (about 3% of all quotations). It is not built: the flags already send these to the review queue, and the page-level alignment above would cover them better.
+*   The thresholds in the table at the top of this section stay as they are. Dave's review of the approach is still open. Anchoring is one service, so a different approach replaces only it.
+
 ## 8\. Review queue
 
 A list of staged quotations with open flags, filterable by flag, document and code. Each item shows: quotation text, document, page, Atlas codes as originally applied, Atlas comment, coder, and a link that opens the document at that page.
@@ -766,7 +790,7 @@ Using the Kenya project as the fixture:
 | 3. Cross-page extracts | Built | Overlap decision (5.6). No automated viewer test: the project has no JavaScript test runner. |
 | 4. Other prerequisites | Built | Run the scores and document types seeders on each environment. Confirm the document type list. |
 | 5. Mapping screen | Built 2026-12-15 | An "Imports" page next to Policy Documents (assessment admins and platform admins only) lists the assessment's imports. The import page shows the summary, the problems and notices from `MappingPlanner`, and three tables: codes (confirm an amber row, edit any row, merge), documents (include, type, bulk type) and the assessment's priority actions (keep or release the ones no code uses). Header actions: "Propose again" and "Confirm mapping". Not built: an alias page in the admin panel, editing a document's short title, year and language. The name-matching thresholds still need a look on the second project. |
-| 6. Build | Not started | Dave's review of the anchoring and highlighting approach, which may change it (see `atlas-ti-import-tool-dave-notes.md`). Overlap decision. |
+| 6. Build | Anchoring service and benchmark built 2026-12-16; the rest not started | Dave's review of the anchoring and highlighting approach, which may change it (see `atlas-ti-import-tool-dave-notes.md`). Overlap decision. |
 | 7. Review queue | Not started | |
 | 8. Browser upload | Not started | |
 | 9. Second project | Not started | Senegal file and a second Atlas version (I1, I2). |

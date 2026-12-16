@@ -44,7 +44,7 @@ class QuotationAnchorer
             $content = $pages[$segment->page] ?? '';
             $match = $content === ''
                 ? new SegmentMatch(AnchorTier::PageOnly, null, null, 0.0, NormalisedText::from($segment->text)->length)
-                : $this->matcher->match($this->normalised($segment->page, $content, $cacheKey), $segment);
+                : $this->matcher->match($this->normalised($segment->page, $content, $cacheKey), $segment, $count === 1 ? null : ($i === 0 ? 'first' : 'last'));
             $matches[$i] = $match;
         }
 

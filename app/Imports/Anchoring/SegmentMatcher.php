@@ -31,7 +31,12 @@ class SegmentMatcher
 
     private const MAX_OCCURRENCES = 25;
 
-    public function match(NormalisedText $page, TextSegment $segment): SegmentMatch
+    /**
+     * @param  string|null  $edge  'first' for the first page of a quotation that crosses pages (it ends at the page's
+     *                             bottom, where a running footer may sit), 'last' for the last page (it starts at the
+     *                             top, where a running header may sit), null otherwise
+     */
+    public function match(NormalisedText $page, TextSegment $segment, ?string $edge = null): SegmentMatch
     {
         $whole = NormalisedText::from($segment->text);
         $total = $whole->length;
@@ -46,6 +51,13 @@ class SegmentMatcher
             $start = $this->closest($at, $segment->expectedRatio, $page->length);
 
             return new SegmentMatch(AnchorTier::Exact, $page->starts[$start], $page->ends[$start + $total - 1], 1.0, $total);
+        }
+
+        // Step 2b: the whole segment but for a few stray characters at either end (a footnote number, a bullet that the
+        // page has elsewhere).
+        $trimmed = $this->trimmedEnds($page, $whole, $segment->expectedRatio);
+        if ($trimmed !== null) {
+            return $trimmed;
         }
 
         // Step 3: line by line.
@@ -64,7 +76,9 @@ class SegmentMatcher
             return new SegmentMatch(AnchorTier::PageOnly, null, null, 0.0, $total);
         }
 
-        $found = min(1.0, array_sum(array_column($chain, 'length')) / $total);
+        // A running header or footer that Atlas read and the platform left out is not part of what was quoted.
+        $total -= $this->edgeNoise($lines, $chain, $edge);
+        $found = min(1.0, array_sum(array_column($chain, 'length')) / max(1, $total));
         $first = $chain[0];
         $last = $chain[count($chain) - 1];
         $span = $last['position'] + $last['length'] - $first['position'];
@@ -81,6 +95,100 @@ class SegmentMatcher
         }
 
         return new SegmentMatch($tier, $page->starts[$first['position']], $page->ends[$last['position'] + $last['length'] - 1], $found, $total);
+    }
+
+    /** Longest run of stray characters taken off either end of a segment that is otherwise found whole. */
+    private const MAX_TRIM = 6;
+
+    /** Shortest segment that is still searched with its ends trimmed. */
+    private const MIN_TRIMMED = 20;
+
+    /** Longest line (letters and digits) that counts as a running header or footer. */
+    private const NOISE_LINE = 90;
+
+    /** Most lines taken off as header or footer. */
+    private const NOISE_LINES = 3;
+
+    private function trimmedEnds(NormalisedText $page, NormalisedText $whole, ?float $ratio): ?SegmentMatch
+    {
+        $total = $whole->length;
+        if ($total < self::MIN_TRIMMED + 2) {
+            return null;
+        }
+        $chars = preg_split('//u', $whole->text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        $best = null;
+        for ($lead = 0; $lead <= self::MAX_TRIM; $lead++) {
+            for ($tail = 0; $tail <= self::MAX_TRIM; $tail++) {
+                if ($lead + $tail === 0 || $total - $lead - $tail < self::MIN_TRIMMED) {
+                    continue;
+                }
+                $needle = implode('', array_slice($chars, $lead, $total - $lead - $tail));
+                $at = $page->find($needle, self::MAX_OCCURRENCES);
+                if ($at === []) {
+                    continue;
+                }
+                $kept = $total - $lead - $tail;
+                if ($best === null || $kept > $best['kept']) {
+                    $best = ['kept' => $kept, 'at' => $at];
+                }
+            }
+        }
+        if ($best === null) {
+            return null;
+        }
+
+        $start = $this->closest($best['at'], $ratio, $page->length);
+        $found = $best['kept'] / $total;
+
+        return new SegmentMatch(
+            $found >= self::HIGH_FOUND ? AnchorTier::High : AnchorTier::Approximate,
+            $page->starts[$start],
+            $page->ends[$start + $best['kept'] - 1],
+            $found,
+            $total,
+        );
+    }
+
+    /**
+     * The letters and digits of the lines at the edge of the segment that were not found and are short enough to be a
+     * running header (at the top of a last segment) or footer (at the bottom of a first one).
+     *
+     * @param  list<string>  $lines
+     * @param  list<array{position: int, length: int, text: string}>  $chain
+     */
+    private function edgeNoise(array $lines, array $chain, ?string $edge): int
+    {
+        if ($edge === null || $chain === []) {
+            return 0;
+        }
+
+        $covered = array_column($chain, 'text');
+        $isCovered = [];
+        foreach ($lines as $i => $line) {
+            $isCovered[$i] = false;
+            foreach ($covered as $k => $text) {
+                if (str_contains($line, $text)) {
+                    unset($covered[$k]);
+                    $isCovered[$i] = true;
+                    break;
+                }
+            }
+        }
+
+        $order = $edge === 'last' ? array_keys($lines) : array_reverse(array_keys($lines));
+        $noise = 0;
+        $taken = 0;
+        foreach ($order as $i) {
+            $length = mb_strlen($lines[$i], 'UTF-8');
+            if ($isCovered[$i] || $length > self::NOISE_LINE || $taken >= self::NOISE_LINES) {
+                break;
+            }
+            $noise += $length;
+            $taken++;
+        }
+
+        return $noise;
     }
 
     /**

@@ -5,6 +5,7 @@ use App\Jobs\PolicyDocumentExtractContent;
 use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\PolicyDocumentPage;
+use App\Support\PdfPageExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -47,7 +48,7 @@ describe('PolicyDocumentExtractContent', function () {
 
     it('removes picture placeholders and picture text from extracted text', function () {
         $input = "Some text\n==> picture [640 x 480] intentionally omitted <==\n----- Start of picture text -----\nnoise\n----- End of picture text -----\nMore text";
-        $result = App\Support\PdfPageExtractor::clean($input);
+        $result = PdfPageExtractor::clean($input);
 
         expect($result)->not->toContain('==> picture')
             ->and($result)->not->toContain('noise')
