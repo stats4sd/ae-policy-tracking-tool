@@ -38,12 +38,38 @@ class DocumentBuilder
 
         try {
             $policyDocument = $this->policyDocument($import, $document);
+            if ($this->cancelled($import)) {
+                $this->discard($policyDocument, $import);
+
+                return;
+            }
             $this->pages($policyDocument);
+            // Reading a PDF takes long enough for the import to be rolled back meanwhile. Then nothing may be left behind.
+            if ($this->cancelled($import)) {
+                $this->discard($policyDocument, $import);
+
+                return;
+            }
             $this->quotations->buildAll($document, $policyDocument);
             $document->update(['build_status' => 'built']);
         } catch (Throwable $e) {
             report($e);
             $document->update(['build_status' => 'failed', 'build_error' => Str::limit($e->getMessage(), 2000, '...')]);
+        }
+    }
+
+    /** Whether the import was rolled back (or is no longer building) while this document was being built. */
+    private function cancelled(Import $import): bool
+    {
+        return Import::find($import->id)?->status !== ImportStatus::Building;
+    }
+
+    /** Removes what a job created after its import was rolled back. */
+    private function discard(PolicyDocument $policyDocument, Import $import): void
+    {
+        if ($policyDocument->import_id === $import->id && ! $policyDocument->extracts()->withTrashed()->exists()) {
+            $policyDocument->pages()->delete();
+            $policyDocument->delete();
         }
     }
 

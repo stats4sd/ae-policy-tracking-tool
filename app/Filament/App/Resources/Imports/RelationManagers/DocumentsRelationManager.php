@@ -66,6 +66,33 @@ class DocumentsRelationManager extends RelationManager
                         $this->mappingChanged();
                     }),
             ])
+            ->headerActions([
+                // Bulk actions only reach the rows that are selected, and a table shows one page at a time. These reach every document.
+                Action::make('leaveAllOut')
+                    ->label('Do not import any document')
+                    ->icon('heroicon-o-x-mark')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->canChangeMapping())
+                    ->authorize(fn (): bool => $this->canChangeMapping())
+                    ->requiresConfirmation()
+                    ->modalDescription('Every document of the import, on every page, is left out. Tick the ones you want afterwards.')
+                    ->action(function (): void {
+                        $this->import()->documents()->update(['include' => false]);
+                        $this->mappingChanged();
+                    }),
+                Action::make('importAll')
+                    ->label('Import all documents')
+                    ->icon('heroicon-o-check')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->canChangeMapping())
+                    ->authorize(fn (): bool => $this->canChangeMapping())
+                    ->requiresConfirmation()
+                    ->modalDescription('Every document that can be imported is included. Duplicates and documents without a readable PDF stay out.')
+                    ->action(function (): void {
+                        $this->import()->documents()->whereNull('unsupported_reason')->whereNull('duplicate_of_id')->update(['include' => true]);
+                        $this->mappingChanged();
+                    }),
+            ])
             ->toolbarActions([
                 BulkAction::make('setType')
                     ->label('Set document type')

@@ -4,10 +4,12 @@ use App\Enums\ImportQuotationStatus;
 use App\Enums\ImportStatus;
 use App\Imports\Build\DocumentBuilder;
 use App\Imports\Build\ImportBuilder;
+use App\Imports\Build\PageContentReader;
 use App\Jobs\BuildImportDocumentJob;
 use App\Jobs\PolicyDocumentAutoSearch;
 use App\Jobs\PolicyDocumentExtractContent;
 use App\Models\Extract;
+use App\Models\Import;
 use App\Models\PolicyDocument;
 use App\Models\Score;
 use App\Models\User;
@@ -289,5 +291,26 @@ describe('who can build', function () {
         build();
 
         expect(fn () => build(retry: true))->toThrow(LogicException::class);
+    });
+});
+
+describe('an import that is rolled back while a document is being built', function () {
+    it('leaves nothing behind', function () {
+        BuildFixtures::quotation($this->s['document'], [$this->s['action']], 'The Government shall promote agroecological practices');
+        // The page extraction of the fake reader rolls the import back, as if someone pressed the button during the long step.
+        app()->instance(PageContentReader::class, new class extends PageContentReader
+        {
+            public function read(string $path): array
+            {
+                Import::query()->update(['status' => ImportStatus::RolledBack]);
+
+                return [['page' => 1, 'text' => BuildFixtures::PAGE_ONE, 'page_type' => 'body']];
+            }
+        });
+
+        build();
+
+        expect(PolicyDocument::count())->toBe(0)->and(Extract::count())->toBe(0)
+            ->and($this->s['import']->fresh()->status)->toBe(ImportStatus::RolledBack);
     });
 });
