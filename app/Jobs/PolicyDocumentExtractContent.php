@@ -4,13 +4,13 @@ namespace App\Jobs;
 
 use App\Models\PolicyDocument;
 use App\Models\PolicyDocumentPage;
+use App\Support\PdfPageExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
-use Symfony\Component\Process\Process;
 use Throwable;
 
 class PolicyDocumentExtractContent implements ShouldQueue
@@ -91,66 +91,12 @@ class PolicyDocumentExtractContent implements ShouldQueue
 
     protected function extractPagesFromPdfWithPython(string $filePath): string
     {
-        // An absolute path and an argument array: no dependence on the working directory, and no shell,
-        // so a file name cannot be interpreted as a command.
-        $process = new Process([
-            base_path('venv/bin/python3'),
-            base_path('scripts/extract_with_pymupdf.py'),
-            '--pages',
-            $filePath,
-        ], base_path());
-
-        // Large or scanned documents can take a long time. The queue worker's own timeout applies.
-        $process->setTimeout(null);
-        $process->run();
-
-        if (! $process->isSuccessful()) {
-            throw new RuntimeException(
-                'Page extraction exited with code '.$process->getExitCode().': '
-                .Str::limit(trim($process->getErrorOutput()), 500)
-            );
-        }
-
-        $output = $this->removePicturePlaceholders($process->getOutput());
-
-        return $this->removeExtractedPictureText($output);
+        return PdfPageExtractor::run($filePath);
     }
 
-    /**
-     * The script prints its result as a single line of JSON. Libraries it uses can print warnings
-     * to the same stream first (for example when Tesseract language data is missing), so look
-     * for the JSON line instead of decoding the whole output.
-     *
-     * @return array<int, array<string, mixed>>|null
-     */
+    /** @return array<int, array<string, mixed>>|null */
     private function parsePages(string $output): ?array
     {
-        // Split on plain line breaks only. `\R` also matches the byte 0x85, which can occur inside a
-        // multi-byte UTF-8 character and would cut the JSON line in half.
-        foreach (array_reverse(preg_split('/\r\n|\n|\r/', $output) ?: []) as $line) {
-            $line = trim($line);
-
-            if ($line === '' || $line[0] !== '[') {
-                continue;
-            }
-
-            $pages = json_decode($line, true);
-
-            if (is_array($pages)) {
-                return $pages;
-            }
-        }
-
-        return null;
-    }
-
-    private function removePicturePlaceholders(string $text): string
-    {
-        return preg_replace('/==> picture \[\d+ x \d+\] intentionally omitted <==/m', '', $text);
-    }
-
-    private function removeExtractedPictureText(string $text): string
-    {
-        return preg_replace('/----- Start of picture text -----.*?----- End of picture text -----/s', '', $text) ?? $text;
+        return PdfPageExtractor::parsePages($output);
     }
 }
