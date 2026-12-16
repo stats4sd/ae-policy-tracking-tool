@@ -592,13 +592,14 @@ The anchoring service is built in `app/Imports/Anchoring` (`QuotationAnchorer`, 
 
 | Tier | Single page (2,370) | Cross page (299) | All (2,669) |
 | --- | --- | --- | --- |
-| Exact | 81.1% | 10.4% | 73.1% |
-| High | 4.3% | 29.4% | 7.2% |
-| Approximate | 3.1% | 39.1% | 7.2% |
-| Page only | 11.5% | 21.1% | 12.6% |
+| Exact | 81.1% | 10.0% | 73.1% |
+| High | 4.3% | 27.4% | 6.9% |
+| Approximate | 3.1% | 37.5% | 7.0% |
+| Page only | 11.5% | 25.1% | 13.0% |
 
-*   About 85% of single-page quotations get a trusted highlight (exact or high), against 82% in the prototype. Cross-page quotations improved from 15% to 40% trusted. The first version of the cross-page rule gave 28%; the header and footer rule and step 2b account for the rest.
-*   **Most page-only cases are not matching failures.** 145 of the 272 single-page ones and 28 of the 63 cross-page ones are on pages where the platform holds almost no text (pictures or scanned tables that `PolicyDocumentExtractContent` strips, for example the National Agroecology Strategy, where pages 44 to 46 are empty). Of the other 127 single-page cases, 74 have most of their words on the page but in a different order (table cells joined with `<br>` and `|`) or with OCR errors (the Sugar Act scan). The other 53 were not looked at one by one.
+*   About 85% of single-page quotations get a trusted highlight (exact or high), against 82% in the prototype. Cross-page quotations improved from 15% to 37% trusted. The first version of the cross-page rule gave 28%; the header and footer rule and step 2b account for the rest.
+*   **Edge segments must sit at the edge.** The last segment of a cross-page quotation has to start near the top of its page (within 400 letters and digits) and the first one has to end near the bottom; a match elsewhere is treated as not found. Without this, a short running header such as "CAP." matched the word "cap" far down the page and the highlight covered most of the page. The cost is a few cross-page quotations moving from high or approximate to page only.
+*   **Most page-only cases are not matching failures.** 145 of the 272 single-page ones and 28 of the 75 cross-page ones are on pages where the platform holds almost no text (pictures or scanned tables that `PolicyDocumentExtractContent` strips, for example the National Agroecology Strategy, where pages 44 to 46 are empty). Of the other 127 single-page cases, 74 have most of their words on the page but in a different order (table cells joined with `<br>` and `|`) or with OCR errors (the Sugar Act scan). The other 53 were not looked at one by one.
 *   **Next improvement, if wanted:** a word-level fallback that finds the stretch of the page with the most of the quotation's words would turn most of the reordered-table cases into approximate highlights (about 3% of all quotations). It is not built: the flags already send these to the review queue, and the page-level alignment above would cover them better.
 *   The thresholds in the table at the top of this section stay as they are. Dave's review of the approach is still open. Anchoring is one service, so a different approach replaces only it.
 
