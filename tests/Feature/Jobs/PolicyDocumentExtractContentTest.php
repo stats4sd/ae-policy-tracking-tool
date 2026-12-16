@@ -5,6 +5,7 @@ use App\Jobs\PolicyDocumentExtractContent;
 use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\PolicyDocumentPage;
+use App\Support\PdfPageExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -45,27 +46,12 @@ describe('PolicyDocumentExtractContent', function () {
         expect($document->pages()->count())->toBe(0);
     });
 
-    it('removes picture placeholders from extracted text', function () {
-        $assessment = Assessment::factory()->create();
-        $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
-
-        // Test the removePicturePlaceholders method via a concrete subclass
-        $job = new class($document) extends PolicyDocumentExtractContent
-        {
-            public function testRemovePlaceholders(string $text): string
-            {
-                // Access the protected method by using Reflection
-                $method = new ReflectionMethod(PolicyDocumentExtractContent::class, 'removePicturePlaceholders');
-                $method->setAccessible(true);
-
-                return $method->invoke($this, $text);
-            }
-        };
-
-        $input = "Some text\n==> picture [640 x 480] intentionally omitted <==\nMore text";
-        $result = $job->testRemovePlaceholders($input);
+    it('removes picture placeholders and picture text from extracted text', function () {
+        $input = "Some text\n==> picture [640 x 480] intentionally omitted <==\n----- Start of picture text -----\nnoise\n----- End of picture text -----\nMore text";
+        $result = PdfPageExtractor::clean($input);
 
         expect($result)->not->toContain('==> picture')
+            ->and($result)->not->toContain('noise')
             ->and($result)->toContain('Some text')
             ->and($result)->toContain('More text');
     });
