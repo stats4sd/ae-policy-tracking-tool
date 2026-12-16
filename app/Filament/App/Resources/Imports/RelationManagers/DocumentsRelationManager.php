@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Filament\App\Resources\Imports\RelationManagers;
+
+use App\Filament\App\Resources\Imports\RelationManagers\Concerns\ChangesImportMapping;
+use App\Models\DocumentType;
+use App\Models\ImportDocument;
+use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+
+/** The documents of the source project: which ones are imported and what type each is. */
+class DocumentsRelationManager extends RelationManager
+{
+    use ChangesImportMapping;
+
+    protected static string $relationship = 'documents';
+
+    protected static ?string $title = 'Documents';
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['documentType', 'duplicateOf'])->withCount('quotations')->when($this->getTableSortColumn() === null, fn (Builder $q) => $q->orderBy('id')))
+            ->defaultPaginationPageOption(50)
+            ->columns([
+                TextColumn::make('name')->label('Document')->searchable()->sortable()->wrap()
+                    ->description(fn (ImportDocument $r): ?string => $r->group_names ? implode(', ', $r->group_names) : null),
+                IconColumn::make('include')->label('Imported')->boolean()->sortable(),
+                TextColumn::make('documentType.name')->label('Type')->sortable()->placeholder('Not set'),
+                TextColumn::make('page_count')->label('Pages')->numeric()->sortable(),
+                TextColumn::make('quotations_count')->label('Coded quotations')->numeric()->sortable(),
+                TextColumn::make('duplicateOf.name')->label('Duplicate of')->sortable()->wrap()->placeholder('')
+                    ->badge()->color('warning'),
+                TextColumn::make('unsupported_reason')->label('Problem')->sortable()->wrap()->color('danger')->placeholder(''),
+            ])
+            ->recordActions([
+                Action::make('editDocument')
+                    ->label('Edit')
+                    ->icon('heroicon-o-pencil-square')
+                    ->visible(fn (): bool => $this->canChangeMapping())
+                    ->authorize(fn (): bool => $this->canChangeMapping())
+                    ->modalHeading(fn (ImportDocument $r): string => $r->name)
+                    ->fillForm(fn (ImportDocument $r): array => ['include' => $r->include, 'document_type_id' => $r->document_type_id])
+                    ->schema([
+                        Toggle::make('include')->label('Import this document')
+                            ->helperText('A document that is not imported keeps no extracts. Its quotations are left out.'),
+                        $this->typeSelect(),
+                    ])
+                    ->action(function (ImportDocument $record, array $data): void {
+                        $record->update(['include' => (bool) $data['include'], 'document_type_id' => $data['document_type_id'] ?? null]);
+                        $this->mappingChanged();
+                    }),
+            ])
+            ->toolbarActions([
+                BulkAction::make('setType')
+                    ->label('Set document type')
+                    ->icon('heroicon-o-tag')
+                    ->visible(fn (): bool => $this->canChangeMapping())
+                    ->authorize(fn (): bool => $this->canChangeMapping())
+                    ->schema([$this->typeSelect()])
+                    ->action(function (Collection $records, array $data): void {
+                        ImportDocument::whereKey($records->modelKeys())->where('import_id', $this->import()->id)
+                            ->update(['document_type_id' => $data['document_type_id'] ?? null]);
+                        $this->mappingChanged();
+                    })
+                    ->deselectRecordsAfterCompletion(),
+                BulkAction::make('include')
+                    ->label('Import')
+                    ->icon('heroicon-o-check')
+                    ->visible(fn (): bool => $this->canChangeMapping())
+                    ->authorize(fn (): bool => $this->canChangeMapping())
+                    ->action(fn (Collection $records) => $this->setInclude($records, true))
+                    ->deselectRecordsAfterCompletion(),
+                BulkAction::make('exclude')
+                    ->label('Do not import')
+                    ->icon('heroicon-o-x-mark')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->canChangeMapping())
+                    ->authorize(fn (): bool => $this->canChangeMapping())
+                    ->action(fn (Collection $records) => $this->setInclude($records, false))
+                    ->deselectRecordsAfterCompletion(),
+            ])
+            ->emptyStateHeading('This import has no documents');
+    }
+
+    private function typeSelect(): Select
+    {
+        return Select::make('document_type_id')
+            ->label('Document type')
+            ->options(fn (): array => DocumentType::orderBy('name')->pluck('name', 'id')->all())
+            ->placeholder('Not set');
+    }
+
+    /** @param Collection<int, ImportDocument> $records */
+    private function setInclude(Collection $records, bool $include): void
+    {
+        ImportDocument::whereKey($records->modelKeys())->where('import_id', $this->import()->id)->update(['include' => $include]);
+        $this->mappingChanged();
+    }
+}

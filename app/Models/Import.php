@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * One run of the source importer for one assessment: from the uploaded project file to a finished or rolled back import.
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $report
  * @property array<string, mixed>|null $priority_action_snapshot The assessment's priority actions and keywords as they were when the mapping was confirmed.
  * @property array<int, int>|null $kept_priority_action_ids
+ * @property Carbon|null $mapping_confirmed_at
  */
 class Import extends Model
 {
@@ -67,6 +69,22 @@ class Import extends Model
     public function codes(): HasMany
     {
         return $this->hasMany(ImportCode::class);
+    }
+
+    /**
+     * Every priority action of the import's assessment (the key on both sides is the assessment id).
+     *
+     * @return HasMany<PriorityAction, $this>
+     */
+    public function assessmentPriorityActions(): HasMany
+    {
+        return $this->hasMany(PriorityAction::class, 'assessment_id', 'assessment_id');
+    }
+
+    /** Whether the mapping can still be changed: the import waits for it and nobody has confirmed it. */
+    public function isMappingEditable(): bool
+    {
+        return $this->status === ImportStatus::AwaitingMapping && ! $this->isMappingConfirmed();
     }
 
     /** Whether a person has confirmed the code and document mapping (spec 6.3). */
