@@ -17,6 +17,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property int|null $start_index
  * @property int|null $end_index
  * @property string $text
+ * @property string|null $anchor_tier
+ * @property int|null $anchor_start_offset
+ * @property int|null $anchor_end_offset
+ * @property array<int, string>|null $flags
+ * @property int|null $extract_id
  */
 class ImportQuotation extends Model
 {

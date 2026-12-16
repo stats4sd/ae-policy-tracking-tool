@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Imports\RelationManagers;
 
+use App\Enums\ImportStatus;
 use App\Filament\App\Resources\Imports\RelationManagers\Concerns\ChangesImportMapping;
 use App\Models\DocumentType;
 use App\Models\ImportDocument;
@@ -30,6 +31,7 @@ class DocumentsRelationManager extends RelationManager
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['documentType', 'duplicateOf'])->withCount('quotations')->when($this->getTableSortColumn() === null, fn (Builder $q) => $q->orderBy('id')))
             ->defaultPaginationPageOption(50)
+            ->poll(fn (): ?string => $this->import()->status === ImportStatus::Building ? '5s' : null)
             ->columns([
                 TextColumn::make('name')->label('Document')->searchable()->sortable()->wrap()
                     ->description(fn (ImportDocument $r): ?string => $r->group_names ? implode(', ', $r->group_names) : null),
@@ -39,6 +41,11 @@ class DocumentsRelationManager extends RelationManager
                 TextColumn::make('quotations_count')->label('Coded quotations')->numeric()->sortable(),
                 TextColumn::make('duplicateOf.name')->label('Duplicate of')->sortable()->wrap()->placeholder('')
                     ->badge()->color('warning'),
+                TextColumn::make('build_status')->label('Build')->badge()->placeholder('')
+                    ->color(fn (?string $state): string => match ($state) {
+                        'built' => 'success', 'failed' => 'danger', default => 'gray'
+                    })
+                    ->tooltip(fn (ImportDocument $r): ?string => $r->build_error),
                 TextColumn::make('unsupported_reason')->label('Problem')->sortable()->wrap()->color('danger')->placeholder(''),
             ])
             ->recordActions([

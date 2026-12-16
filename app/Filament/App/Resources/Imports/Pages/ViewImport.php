@@ -2,7 +2,10 @@
 
 namespace App\Filament\App\Resources\Imports\Pages;
 
+use App\Enums\ImportStatus;
 use App\Filament\App\Resources\Imports\ImportResource;
+use App\Imports\Build\ImportBuilder;
+use App\Imports\Build\ImportRollback;
 use App\Imports\Exceptions\MappingNotConfirmable;
 use App\Imports\Mapping\ImportAutoMapper;
 use App\Imports\Mapping\MappingConfirmer;
@@ -69,6 +72,10 @@ class ViewImport extends ViewRecord
                     ->state(fn (): string => $this->record->isMappingConfirmed()
                         ? 'Confirmed on '.$this->record->mapping_confirmed_at->format('j M Y H:i').'.'
                         : 'Not confirmed yet. Check the amber and red rows, then confirm.'),
+                TextEntry::make('build')
+                    ->label('Build')
+                    ->visible(fn (): bool => in_array($this->record->status, [ImportStatus::Building, ImportStatus::AwaitingReview, ImportStatus::Completed, ImportStatus::Failed], true))
+                    ->state(fn (): string => $this->buildSummary()),
             ]),
             Section::make('Problems')
                 ->description('These stop the confirmation. Fix every one of them.')
@@ -88,9 +95,89 @@ class ViewImport extends ViewRecord
         ]);
     }
 
+    private function buildSummary(): string
+    {
+        $import = Import::findOrFail($this->record->id);
+        $documents = $import->documents()->get(['build_status']);
+        $done = $documents->whereIn('build_status', ['built', 'failed'])->count();
+        $failed = $documents->where('build_status', 'failed')->count();
+        $byStatus = $import->quotations()->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
+
+        $line = "{$done} of {$documents->count()} documents built".($failed > 0 ? ", {$failed} failed" : '').'.';
+        if ($byStatus->sum() > 0) {
+            $line .= sprintf(' Quotations: %d built, %d need review, %d skipped, %d waiting.', $byStatus['built'] ?? 0, $byStatus['needs_review'] ?? 0, $byStatus['skipped'] ?? 0, $byStatus['pending'] ?? 0);
+        }
+
+        return $line;
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('startBuild')
+                ->label('Start build')
+                ->icon('heroicon-o-play')
+                ->color('primary')
+                ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingMapping && $this->record->isMappingConfirmed())
+                ->authorize(fn (): bool => ImportResource::userCanManage())
+                ->requiresConfirmation()
+                ->modalHeading('Start the build?')
+                ->modalDescription('The documents are created, read and turned into extracts. This takes a while and needs a queue worker. You can roll the import back afterwards.')
+                ->action(function (): void {
+                    try {
+                        $count = app(ImportBuilder::class)->start(Import::findOrFail($this->record->id), auth()->user());
+                    } catch (AuthorizationException|LogicException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+                    $this->afterChange();
+                    Notification::make()->title("The build started for {$count} documents")->body('Reload this page to follow the progress.')->success()->send();
+                }),
+
+            Action::make('retryFailed')
+                ->label('Retry failed documents')
+                ->icon('heroicon-o-arrow-path')
+                ->color('warning')
+                ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingReview && $this->record->documents()->where('build_status', 'failed')->exists())
+                ->authorize(fn (): bool => ImportResource::userCanManage())
+                ->requiresConfirmation()
+                ->action(function (): void {
+                    try {
+                        $count = app(ImportBuilder::class)->retryFailed(Import::findOrFail($this->record->id), auth()->user());
+                    } catch (AuthorizationException|LogicException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+                    $this->afterChange();
+                    Notification::make()->title("{$count} documents are being built again")->success()->send();
+                }),
+
+            Action::make('rollBack')
+                ->label('Roll back')
+                ->icon('heroicon-o-arrow-uturn-left')
+                ->color('danger')
+                ->visible(fn (): bool => $this->record->status !== ImportStatus::RolledBack && ($this->record->isMappingConfirmed() || $this->record->build_started_at !== null))
+                ->authorize(fn (): bool => ImportResource::userCanManage())
+                ->requiresConfirmation()
+                ->modalHeading('Roll this import back?')
+                ->modalDescription('The extracts and documents that this import created are deleted, the assessment\'s priority actions and keywords are put back as they were before the mapping was confirmed, and the import\'s staging data is cleared. Documents that people added their own extracts to are kept. This cannot be undone.')
+                ->action(function (): void {
+                    try {
+                        $result = app(ImportRollback::class)->rollback(Import::findOrFail($this->record->id), auth()->user());
+                    } catch (AuthorizationException|LogicException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+                    $this->afterChange();
+                    $kept = array_merge($result->documentsKept, $result->actionsKept);
+                    Notification::make()->title('The import was rolled back')
+                        ->body("{$result->extractsDeleted} extracts and {$result->documentsDeleted} documents deleted, {$result->actionsRestored} priority actions put back.".($kept !== [] ? ' Kept because they are in use: '.implode('; ', $kept).'.' : ''))
+                        ->success()->persistent()->send();
+                }),
+
             Action::make('proposeAgain')
                 ->label('Propose again')
                 ->icon('heroicon-o-arrow-path')
