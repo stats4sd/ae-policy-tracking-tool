@@ -38,6 +38,12 @@ class PolicyDocument extends Model implements HasMedia
         return $this->belongsToMany(Statement::class);
     }
 
+    /** The import that created this document, if any. @return BelongsTo<Import, $this> */
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(Import::class);
+    }
+
     /** @return BelongsTo<DocumentType, $this> */
     public function documentType(): BelongsTo
     {

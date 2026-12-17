@@ -2,7 +2,7 @@
 
 *   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13). Revised 2026-12-03: the extract model decision (cross-page extracts through a nullable `end_page_number`, offsets stay per page) and a source-independent design (a core plus one source adapter per tool, Atlas.ti first) are applied. See sections 4.1, 5.6, 7, 9 and 14.
 *   **Branch:** `importer`
-*   **Delivery status:** section 14 (checked against the code on 2026-12-15). Steps 1 to 4 are built, the anchoring service and its benchmark (the first part of step 6), and step 5 (auto-mapping and confirmation as services, the `import:map` command, and the mapping screen under Imports in the App panel). The rest of the build, review and upload are not started.
+*   **Delivery status:** section 14 (checked against the code on 2026-12-16). Steps 1 to 5 are built, and the build and roll back of step 6 (anchoring service and benchmark, document and extract creation, the `import:build` and `import:rollback` commands, and the Start build, Retry and Roll back buttons on the import page). The review queue and the browser upload are not started.
 *   **Reference project:** `documents/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti` (ATLAS.ti for Windows 26.1.2, file format 26.0.102)
 *   **Scoring references:** `docs/CFS Policy Tracking Scoring System.md` (the agreed scoring system, including aggregation), which draws on `documents/Scoring System Doc 1.docx` and `documents/Scoring System Doc 2.docx`
 
@@ -498,6 +498,19 @@ Notes:
 *   Progress is shown per document on the import page. A failed document does not fail the import: it is listed and can be retried.
 *   Quotations with a blocking issue (section 8) are not turned into extracts yet. They wait in staging until resolved.
 
+**Built 2026-12-16.** `ImportBuilder` starts the build (assessment admins and platform admins; the mapping must be confirmed) and moves the import to `building`, then to `awaiting_review` when the last document is done. `BuildImportDocumentJob` builds one document through `DocumentBuilder`: the policy document (name, short title and year from a trailing `_YYYY`, assessment language, mapped type, `import_id`), the PDF from the project file, the page content with `PdfPageExtractor` (the same Python step as the upload job, run inside the job so the listener's chain is not needed), then `QuotationExtractBuilder` for its quotations. Things the spec did not say:
+
+*   **A failed document** keeps its error in `import_documents.build_error` and does not stop the others. A job that dies (a killed worker) is marked failed too, so the import is released. "Retry failed documents" builds them again.
+*   **Quotations of documents that are not built** (left out, duplicates, no readable PDF) become `skipped` with the flag `document_not_imported`, so nothing stays pending.
+*   **Skipped quotations** also include those with empty text (`empty_text`) and those coded only with ignored codes (`only_ignored_codes`).
+*   **The pairing rules of section 8** are in `QuotationPairing`. Codes that map to the same score count once, so the 4.1 to 4.3 sub-levels never conflict. A quotation with a blocking flag gets no extract and status `needs_review`; its anchor is kept in staging (`anchor_tier`, `anchor_start_offset`, `anchor_end_offset`) so the review queue can create the extract later through `QuotationExtractBuilder::createExtract` without anchoring again.
+*   **Status of a built quotation:** `built` with no flags, `needs_review` when an anchor flag is open.
+*   **Page count rule changed.** Section 11 says a document whose page count differs from the platform's gets `anchor_page_only` on all its quotations. The build does not force that: anchoring is by text, so a quotation that is found exactly on its page is right whatever the page count. A quotation whose anchor is approximate or page only on such a document also gets the flag `page_count_mismatch`, as a hint for the reviewer. Confirmed by Dan Tang on 2026-12-16; not yet reviewed by the wider team.
+*   Imported documents do not set the document's `processing` flag, so no processing events are broadcast.
+*   **Checked on the Kenya file** on a rehearsal database (MySQL): three documents built, 66 coded quotations, 66 extracts (11 across pages), the same tiers as the benchmark (46 exact, 14 high, 4 approximate, 2 page only), every extract with its score. Rolling back deleted them and the documents and PDFs, and put back all 22 priority actions and 272 keywords.
+
+**Roll back** is `ImportRollback`. Besides the spec's rule it: forces the import to `rolled_back` first, so a build job still in the queue stops when it starts; deletes the extracts (also soft-deleted ones) before it looks at the documents and the priority actions, so an action used only by the import is removed; reverts actions in place with the two-phase code swap; puts removed actions back with their ids and keywords; keeps and lists an import-created action that people use now. The aliases saved at confirmation stay. The result is stored in `imports.report`. `php artisan import:build {import} [--retry] [--sync]` and `import:rollback {import} [--force]` do the same from the command line; the import page has the buttons.
+
 ### 6.5 Human step 2: review
 
 See section 8.
@@ -579,13 +592,14 @@ The anchoring service is built in `app/Imports/Anchoring` (`QuotationAnchorer`, 
 
 | Tier | Single page (2,370) | Cross page (299) | All (2,669) |
 | --- | --- | --- | --- |
-| Exact | 81.1% | 10.4% | 73.1% |
-| High | 4.3% | 29.4% | 7.2% |
-| Approximate | 3.1% | 39.1% | 7.2% |
-| Page only | 11.5% | 21.1% | 12.6% |
+| Exact | 81.1% | 10.0% | 73.1% |
+| High | 4.3% | 27.4% | 6.9% |
+| Approximate | 3.1% | 37.5% | 7.0% |
+| Page only | 11.5% | 25.1% | 13.0% |
 
-*   About 85% of single-page quotations get a trusted highlight (exact or high), against 82% in the prototype. Cross-page quotations improved from 15% to 40% trusted. The first version of the cross-page rule gave 28%; the header and footer rule and step 2b account for the rest.
-*   **Most page-only cases are not matching failures.** 145 of the 272 single-page ones and 28 of the 63 cross-page ones are on pages where the platform holds almost no text (pictures or scanned tables that `PolicyDocumentExtractContent` strips, for example the National Agroecology Strategy, where pages 44 to 46 are empty). Of the other 127 single-page cases, 74 have most of their words on the page but in a different order (table cells joined with `<br>` and `|`) or with OCR errors (the Sugar Act scan). The other 53 were not looked at one by one.
+*   About 85% of single-page quotations get a trusted highlight (exact or high), against 82% in the prototype. Cross-page quotations improved from 15% to 37% trusted. The first version of the cross-page rule gave 28%; the header and footer rule and step 2b account for the rest.
+*   **Edge segments must sit at the edge.** The last segment of a cross-page quotation has to start near the top of its page (within 400 letters and digits) and the first one has to end near the bottom; a match elsewhere is treated as not found. Without this, a short running header such as "CAP." matched the word "cap" far down the page and the highlight covered most of the page. The cost is a few cross-page quotations moving from high or approximate to page only.
+*   **Most page-only cases are not matching failures.** 145 of the 272 single-page ones and 28 of the 75 cross-page ones are on pages where the platform holds almost no text (pictures or scanned tables that `PolicyDocumentExtractContent` strips, for example the National Agroecology Strategy, where pages 44 to 46 are empty). Of the other 127 single-page cases, 74 have most of their words on the page but in a different order (table cells joined with `<br>` and `|`) or with OCR errors (the Sugar Act scan). The other 53 were not looked at one by one.
 *   **Next improvement, if wanted:** a word-level fallback that finds the stretch of the page with the most of the quotation's words would turn most of the reordered-table cases into approximate highlights (about 3% of all quotations). It is not built: the flags already send these to the review queue, and the page-level alignment above would cover them better.
 *   The thresholds in the table at the top of this section stay as they are. Dave's review of the approach is still open. Anchoring is one service, so a different approach replaces only it.
 
@@ -660,8 +674,8 @@ Status 2026-12-15 of this section:
 | --- | --- |
 | The eight staging tables, with their models, enums and factories | Built (step 1). `imports` already has `priority_action_snapshot`, and the staging tables already have `extract_id`, `policy_document_id` and `build_status` to point at what a build creates. |
 | `scores` change, `document_types` and `policy_documents.document_type_id`, `extracts.end_page_number`, per-assessment `priority_actions` | Built (steps 2 to 4) |
-| `extracts.import_quotation_id` | Not built. Needed by the build (step 6). |
-| `policy_documents.import_id` | Not built. Needed by the build (step 6): roll back, and the upload listener skipping the automatic search. |
+| `extracts.import_quotation_id` | Built 2026-12-16 (step 6). Unique, so a retried build cannot create an extract twice. |
+| `policy_documents.import_id` | Built 2026-12-16 (step 6). Roll back finds the documents through it, and the upload listener does nothing for a document that has it (no extraction job, no automatic search). `import_documents.build_error` and `import_quotations.anchor_start_offset` and `anchor_end_offset` were added with them. |
 | `priority_actions.import_id` | Built 2026-12-15 (step 5 backend). Set on the actions that confirming a mapping creates. |
 | Staged codes after parsing | Built 2026-12-15 (step 5 backend). The parse stage now runs auto-mapping, so codes are `matched`, `suggested`, `new` or `unmapped`, and each document has a proposed type. `imports.kept_priority_action_ids` (unused actions that the person chose to keep) and `import_code_aliases.links_to_default` (tells an alias that means "new action" from one whose default was deleted) were added for it. |
 
@@ -693,7 +707,7 @@ Status 2026-12-15 of this section:
 | Cross-page quotation | One extract with `end_page_number`. Each page segment is anchored separately (7). |
 | Source gives no quotation text | The adapter must recover it. If it cannot, the quotation is reported as unsupported. |
 | Page with no extracted content on the platform (scanned page) | Quotations on it get `anchor_page_only`. |
-| Page count differs between Atlas and the platform | Document flagged. Its quotations get `anchor_page_only`. |
+| Page count differs between Atlas and the platform | **Changed 2026-12-16 (confirmed by Dan Tang, not yet reviewed by the wider team):** the quotations are not all forced to `anchor_page_only`. Anchoring matches text, so a quotation found exactly on its page is correct whatever the page count. A quotation on such a document whose anchor is approximate or page only also gets the flag `page_count_mismatch`, as a hint for the reviewer. |
 | Project in another language | No effect on parsing. Auto-mapping by name will mostly produce amber or red until aliases exist. |
 | Atlas priority action code with no number, or a number outside 1 to 5 | Mapping cannot be confirmed until it has a valid code, given in the mapping screen or in Atlas. |
 | Two Atlas priority action codes with the same number | Mapping cannot be confirmed until one is renumbered or they are merged. |
@@ -790,7 +804,7 @@ Using the Kenya project as the fixture:
 | 3. Cross-page extracts | Built | Overlap decision (5.6). No automated viewer test: the project has no JavaScript test runner. |
 | 4. Other prerequisites | Built | Run the scores and document types seeders on each environment. Confirm the document type list. |
 | 5. Mapping screen | Built 2026-12-15 | An "Imports" page next to Policy Documents (assessment admins and platform admins only) lists the assessment's imports. The import page shows the summary, the problems and notices from `MappingPlanner`, and three tables: codes (confirm an amber row, edit any row, merge), documents (include, type, bulk type) and the assessment's priority actions (keep or release the ones no code uses). Header actions: "Propose again" and "Confirm mapping". Not built: an alias page in the admin panel, editing a document's short title, year and language. The name-matching thresholds still need a look on the second project. |
-| 6. Build | Anchoring service and benchmark built 2026-12-16; the rest not started | Dave's review of the anchoring and highlighting approach, which may change it (see `atlas-ti-import-tool-dave-notes.md`). Overlap decision. |
+| 6. Build | Built 2026-12-16, except the review queue and upload (steps 7 and 8) | Dave's review of the anchoring and highlighting approach, which may change it (see `atlas-ti-import-tool-dave-notes.md`). Overlap decision. A real queue worker and the Python environment on the server (D7). |
 | 7. Review queue | Not started | |
 | 8. Browser upload | Not started | |
 | 9. Second project | Not started | Senegal file and a second Atlas version (I1, I2). |

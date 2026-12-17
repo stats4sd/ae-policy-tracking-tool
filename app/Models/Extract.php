@@ -90,6 +90,12 @@ class Extract extends Model
         return (bool) $this->policyDocument?->isAccessibleBy($user);
     }
 
+    /** The staged quotation this extract was built from, when it was imported. @return BelongsTo<ImportQuotation, $this> */
+    public function importQuotation(): BelongsTo
+    {
+        return $this->belongsTo(ImportQuotation::class);
+    }
+
     /** @return BelongsTo<PolicyDocument, $this> */
     public function policyDocument(): BelongsTo
     {
