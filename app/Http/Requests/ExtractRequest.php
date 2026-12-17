@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\PolicyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -12,7 +13,14 @@ class ExtractRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true; // TODO: update
+        $document = PolicyDocument::find($this->input('policy_document_id'));
+
+        // A missing or unknown document is reported by the validation rules (422), not here.
+        if (! $document) {
+            return true;
+        }
+
+        return $document->isAccessibleBy($this->user());
     }
 
     /**
@@ -25,6 +33,7 @@ class ExtractRequest extends FormRequest
         return [
             'policy_document_id' => 'required|integer|exists:policy_documents,id',
             'page_number' => 'required|integer|min:1',
+            'end_page_number' => 'nullable|integer|gte:page_number',
             'extract' => 'required|string',
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',

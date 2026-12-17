@@ -61,9 +61,25 @@ class PolicyDocument extends Model implements HasMedia
     /** @return HasMany<Extract, $this> */
     public function verifiedExtracts(): HasMany
     {
+        // The two conditions must be grouped. Without the closure the generated SQL is
+        // `policy_document_id = ? and verified = ? or automatic = ?`, which counts every
+        // manual extract in the database against every document.
         return $this->hasMany(Extract::class)
-            ->where('verified', true)
-            ->orWhere('automatic', false);
+            ->where(fn ($query) => $query->where('extracts.verified', true)->orWhere('extracts.automatic', false));
+    }
+
+    /**
+     * Whether the user may see or change this document: a member of its assessment, or an admin.
+     */
+    public function isAccessibleBy(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        $assessment = $this->assessment;
+
+        return $assessment ? $user->canAccessTenant($assessment) : $user->isAdmin();
     }
 
     public function processing(): void

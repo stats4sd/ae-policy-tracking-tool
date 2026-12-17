@@ -1,11 +1,14 @@
 <?php
 
+use App\Events\PolicyDocumentProcessingStopped;
 use App\Jobs\PolicyDocumentExtractContent;
 use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\PolicyDocumentPage;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
 
 describe('PolicyDocumentExtractContent', function () {
 
@@ -65,6 +68,62 @@ describe('PolicyDocumentExtractContent', function () {
         expect($result)->not->toContain('==> picture')
             ->and($result)->toContain('Some text')
             ->and($result)->toContain('More text');
+    });
+
+    it('creates pages when the output has a warning line before the JSON', function () {
+        // Do not run the upload listener or broadcast to Reverb
+        Event::fake([MediaHasBeenAddedEvent::class, PolicyDocumentProcessingStopped::class]);
+
+        $assessment = Assessment::factory()->create();
+        $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
+        $document->addMediaFromString('%PDF-1.4 fake')->usingFileName('doc.pdf')->toMediaCollection('policy-documents');
+
+        $json = json_encode([
+            ['page' => 1, 'text' => 'First page – “quoted” …', 'page_type' => 'body'],
+            ['page' => 2, 'text' => "Second\npage", 'page_type' => 'unknown'],
+        ]);
+
+        $job = new class($document->fresh(), "OCR disabled because Tesseract language data not found.\n{$json}\n") extends PolicyDocumentExtractContent
+        {
+            public function __construct(PolicyDocument $document, private string $fakeOutput)
+            {
+                parent::__construct($document);
+            }
+
+            protected function extractPagesFromPdfWithPython(string $filePath): string
+            {
+                return $this->fakeOutput;
+            }
+        };
+
+        $job->handle();
+
+        expect($document->pages()->count())->toBe(2)
+            ->and($document->pages()->where('page_number', 1)->first()->content)->toBe('First page – “quoted” …');
+    });
+
+    it('keeps the existing pages and resets processing when no page content can be read', function () {
+        // Do not run the upload listener or broadcast to Reverb
+        Event::fake([MediaHasBeenAddedEvent::class, PolicyDocumentProcessingStopped::class]);
+
+        $assessment = Assessment::factory()->create();
+        $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id, 'processing' => true]);
+        $document->addMediaFromString('%PDF-1.4 fake')->usingFileName('doc.pdf')->toMediaCollection('policy-documents');
+        PolicyDocumentPage::factory()->create(['policy_document_id' => $document->id, 'page_number' => 1, 'content' => 'Old']);
+
+        $job = new class($document->fresh()) extends PolicyDocumentExtractContent
+        {
+            protected function extractPagesFromPdfWithPython(string $filePath): string
+            {
+                return 'OCR disabled because Tesseract language data not found.';
+            }
+        };
+
+        $job->handle();
+        $job->failed(new RuntimeException('test'));
+
+        expect($document->pages()->count())->toBe(1)
+            ->and($document->fresh()->processing)->toBeFalse();
     });
 
     it('dispatches to queue', function () {

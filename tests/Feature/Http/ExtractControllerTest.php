@@ -37,6 +37,54 @@ describe('POST /extracts', function () {
         ]);
     });
 
+    it('stores the end page of an extract that crosses pages', function () {
+        $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 9,
+                'end_page_number' => 10,
+                'extract' => 'Text from the end of page 9 and the start of page 10.',
+                'start_offset' => 1900,
+                'end_offset' => 40,
+                'color' => 'yellow',
+            ])
+            ->assertCreated()
+            ->assertJsonFragment(['page_number' => 9, 'end_page_number' => 10]);
+
+        $this->assertDatabaseHas('extracts', [
+            'policy_document_id' => $this->document->id,
+            'page_number' => 9,
+            'end_page_number' => 10,
+            'end_offset' => 40,
+        ]);
+    });
+
+    it('rejects an end page before the start page', function () {
+        $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 9,
+                'end_page_number' => 8,
+                'extract' => 'Text',
+                'start_offset' => 0,
+                'end_offset' => 4,
+                'color' => 'yellow',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('end_page_number');
+    });
+
+    it('formats the page range of an extract', function () {
+        $single = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9]);
+        $same = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9, 'end_page_number' => 9]);
+        $crossing = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9, 'end_page_number' => 10]);
+
+        expect($single->page_range)->toBe('9')
+            ->and($same->page_range)->toBe('9')
+            ->and($crossing->page_range)->toBe('9–10')
+            ->and($crossing->end_page)->toBe(10);
+    });
+
     it('attaches priority actions to the new extract', function () {
         $priorityAction = PriorityAction::factory()->create();
 
@@ -278,6 +326,83 @@ describe('DELETE /extracts/{extract}', function () {
         $this->actingAs($this->user)
             ->deleteJson("/extracts/{$extract->id}")
             ->assertNotFound();
+    });
+
+});
+
+describe('authorization', function () {
+
+    beforeEach(function () {
+        $this->outsider = User::factory()->create();
+    });
+
+    it('forbids creating an extract on another assessment\'s document', function () {
+        $this->actingAs($this->outsider)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 1,
+                'extract' => 'Some text',
+                'start_offset' => 0,
+                'end_offset' => 10,
+                'color' => 'blue',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('extracts', 0);
+    });
+
+    it('forbids updating another assessment\'s extract', function () {
+        $extract = Extract::factory()->create([
+            'policy_document_id' => $this->document->id,
+            'verified' => false,
+        ]);
+
+        $this->actingAs($this->outsider)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertForbidden();
+
+        expect($extract->fresh()->verified)->toBeFalse();
+    });
+
+    it('forbids deleting another assessment\'s extract', function () {
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+
+        $this->actingAs($this->outsider)
+            ->deleteJson("/extracts/{$extract->id}")
+            ->assertForbidden();
+
+        $this->assertNotSoftDeleted('extracts', ['id' => $extract->id]);
+    });
+
+    it('allows an admin who is not a member of the assessment', function () {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+
+        $this->actingAs($admin)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk();
+    });
+
+    it('requires a logged in user', function () {
+        $this->postJson('/extracts', [])->assertUnauthorized();
+    });
+
+});
+
+describe('PUT /extracts/{extract} without priority_actions', function () {
+
+    it('leaves the priority actions unchanged', function () {
+        $pa = PriorityAction::factory()->create();
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+        $extract->priorityActions()->attach($pa->id);
+
+        $this->actingAs($this->user)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk();
+
+        expect($extract->fresh()->verified)->toBeTrue()
+            ->and($extract->fresh()->priorityActions->pluck('id')->all())->toBe([$pa->id]);
     });
 
 });

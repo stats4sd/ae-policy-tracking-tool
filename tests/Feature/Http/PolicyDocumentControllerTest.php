@@ -152,3 +152,28 @@ describe('GET /policy-documents/{document}/extracts', function () {
     });
 
 });
+
+describe('authorization', function () {
+
+    it('forbids reading the pages of another assessment\'s document', function () {
+        $this->actingAs(User::factory()->create())
+            ->getJson("/policy-documents/{$this->document->id}/pages")
+            ->assertForbidden();
+    });
+
+    it('forbids reading the extracts of another assessment\'s document', function () {
+        $this->actingAs(User::factory()->create())
+            ->getJson("/policy-documents/{$this->document->id}/extracts")
+            ->assertForbidden();
+    });
+
+    it('allows an admin who is not a member of the assessment', function () {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)
+            ->getJson("/policy-documents/{$this->document->id}/pages")
+            ->assertOk();
+    });
+
+});
