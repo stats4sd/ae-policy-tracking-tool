@@ -22,4 +22,22 @@ return [
         'suggest_threshold' => (float) env('IMPORT_MAPPING_SUGGEST_THRESHOLD', 0.6),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Browser upload of a project file (spec 6.1)
+    |--------------------------------------------------------------------------
+    |
+    | The file is sent in pieces of chunk_size bytes, one request each, and put together on the server. Project files
+    | are large (the Kenya one is 420 MB), so an ordinary form upload does not work. Keep chunk_size under the smallest
+    | request body limit on the way (nginx allows 1 MB unless it is changed), and under PHP's post_max_size.
+    |
+    */
+    'upload' => [
+        'chunk_size' => (int) env('IMPORT_UPLOAD_CHUNK_SIZE', 1_000_000),
+        'max_size' => (int) env('IMPORT_UPLOAD_MAX_SIZE', 2_000_000_000),
+        'formats' => ['atlasti' => 'atlasti'],
+        // Unfinished uploads older than this many hours are deleted by import:prune-uploads.
+        'stale_after_hours' => 24,
+    ],
+
 ];

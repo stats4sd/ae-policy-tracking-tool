@@ -1,0 +1,87 @@
+<?php
+
+use App\Enums\ImportQuotationStatus;
+use App\Enums\ImportStatus;
+use App\Filament\App\Resources\Imports\Pages\ListImports;
+use App\Filament\App\Resources\Imports\Pages\ViewImport;
+use App\Filament\App\Resources\Imports\RelationManagers\ReviewQueueRelationManager;
+use App\Imports\Build\ImportBuilder;
+use App\Models\Score;
+use App\Models\User;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Tests\Support\BuildFixtures;
+
+beforeEach(function () {
+    BuildFixtures::fake();
+    $this->s = BuildFixtures::scenario();
+    $this->import = $this->s['import'];
+    $this->blocked = BuildFixtures::quotation($this->s['document'], [$this->s['score']], 'The Government shall promote agroecological practices');
+    $this->open = BuildFixtures::quotation($this->s['document'], [$this->s['action']], 'Closing text of the second page.');
+    app(ImportBuilder::class)->start($this->import->fresh(), $this->s['admin'], sync: true);
+    $this->open->fresh()->forceFill(['status' => ImportQuotationStatus::NeedsReview, 'flags' => ['anchor_approximate']])->save();
+    $this->actingAs($this->s['admin']);
+    Filament::setCurrentPanel(Filament::getPanel('app'));
+    Filament::setTenant($this->import->assessment);
+});
+
+function queue()
+{
+    return livewire(ReviewQueueRelationManager::class, ['ownerRecord' => test()->import->fresh(), 'pageClass' => ViewImport::class]);
+}
+
+it('lists the quotations that need review', function () {
+    queue()->assertCanSeeTableRecords([$this->blocked, $this->open])->assertSee('no_priority_action');
+});
+
+it('pairs priority actions with scores and creates the extract', function () {
+    $actionId = $this->import->assessment->priorityActions()->orderBy('id')->first()->id;
+
+    queue()->callAction(TestAction::make('resolve')->table($this->blocked), ['pairs' => [['priority_action_id' => $actionId, 'score_id' => Score::where('score', 4)->first()->id]]])->assertNotified();
+
+    expect($this->blocked->fresh()->extract_id)->not->toBeNull()
+        ->and($this->blocked->fresh()->status)->toBe(ImportQuotationStatus::Resolved);
+});
+
+it('shows the pairing action only for a quotation without an extract', function () {
+    queue()->assertActionVisible(TestAction::make('resolve')->table($this->blocked))
+        ->assertActionHidden(TestAction::make('resolve')->table($this->open))
+        ->assertActionVisible(TestAction::make('accept')->table($this->open))
+        ->assertActionHidden(TestAction::make('accept')->table($this->blocked));
+});
+
+it('accepts, skips and removes from the table', function () {
+    queue()->callAction(TestAction::make('accept')->table($this->open))->assertNotified();
+    expect($this->open->fresh()->status)->toBe(ImportQuotationStatus::Resolved);
+
+    queue()->callAction(TestAction::make('skip')->table($this->blocked))->assertNotified();
+    expect($this->blocked->fresh()->status)->toBe(ImportQuotationStatus::Skipped);
+});
+
+it('completes the import from the page once nothing needs a decision', function () {
+    livewire(ViewImport::class, ['record' => $this->import->id])->callAction('complete')->assertNotified();
+    expect($this->import->fresh()->status)->toBe(ImportStatus::AwaitingReview); // the blocked quotation is still open
+
+    queue()->callAction(TestAction::make('skip')->table($this->blocked));
+    livewire(ViewImport::class, ['record' => $this->import->id])->callAction('complete');
+    expect($this->import->fresh()->status)->toBe(ImportStatus::Completed);
+});
+
+it('is hidden from someone who is not an assessment admin', function () {
+    $this->actingAs(User::factory()->create());
+
+    expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeFalse();
+});
+
+it('is not shown before the build is finished', function () {
+    $this->import->update(['status' => ImportStatus::Building]);
+
+    expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeFalse();
+});
+
+it('has an upload action on the list of imports for an admin, whose window uses the upload routes', function () {
+    livewire(ListImports::class)->assertActionVisible('upload');
+
+    $html = view('filament.imports.upload', ['assessmentId' => $this->import->assessment_id])->render();
+    expect($html)->toContain('Choose an Atlas.ti project file')->toContain(route('import-uploads.begin'))->toContain((string) $this->import->assessment_id);
+});

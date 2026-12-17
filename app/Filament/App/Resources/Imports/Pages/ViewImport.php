@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Imports\Pages;
 use App\Enums\ImportStatus;
 use App\Filament\App\Resources\Imports\ImportResource;
 use App\Imports\Build\ImportBuilder;
+use App\Imports\Build\ImportReviewer;
 use App\Imports\Build\ImportRollback;
 use App\Imports\Exceptions\MappingNotConfirmable;
 use App\Imports\Mapping\ImportAutoMapper;
@@ -153,6 +154,35 @@ class ViewImport extends ViewRecord
                     }
                     $this->afterChange();
                     Notification::make()->title("{$count} documents are being built again")->success()->send();
+                }),
+
+            Action::make('complete')
+                ->label('Complete import')
+                ->icon('heroicon-o-flag')
+                ->color('success')
+                ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingReview)
+                ->authorize(fn (): bool => ImportResource::userCanManage())
+                ->requiresConfirmation()
+                ->modalHeading('Complete this import?')
+                ->modalDescription(function (): string {
+                    $import = Import::findOrFail($this->record->id);
+                    $blocking = app(ImportReviewer::class)->blockingCount($import);
+                    $open = $import->quotations()->where('status', 'needs_review')->whereNotNull('extract_id')->count();
+
+                    return ($blocking > 0 ? "{$blocking} quotations still need a decision and stop the completion. " : '')
+                        .($open > 0 ? "{$open} extracts have an open highlight flag; they can stay open. " : '')
+                        .'Completing closes the import. It can still be rolled back.';
+                })
+                ->action(function (): void {
+                    try {
+                        app(ImportReviewer::class)->complete(Import::findOrFail($this->record->id), auth()->user());
+                    } catch (AuthorizationException|LogicException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+                    $this->afterChange();
+                    Notification::make()->title('The import is completed')->success()->send();
                 }),
 
             Action::make('rollBack')

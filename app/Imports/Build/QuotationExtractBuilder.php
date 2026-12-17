@@ -98,7 +98,18 @@ class QuotationExtractBuilder
      */
     public function createExtract(ImportQuotation $quotation, PolicyDocument $policyDocument, array $anchor, array $priorityActionIds, ?int $scoreId): Extract
     {
-        return DB::transaction(function () use ($quotation, $policyDocument, $anchor, $priorityActionIds, $scoreId): Extract {
+        return $this->createExtractWithScores($quotation, $policyDocument, $anchor, array_fill_keys($priorityActionIds, $scoreId));
+    }
+
+    /**
+     * Like createExtract, with a score of its own for each priority action.
+     *
+     * @param  array<string, mixed>  $anchor
+     * @param  array<int, int|null>  $scores  score id (or null) by priority action id
+     */
+    public function createExtractWithScores(ImportQuotation $quotation, PolicyDocument $policyDocument, array $anchor, array $scores): Extract
+    {
+        return DB::transaction(function () use ($quotation, $policyDocument, $anchor, $scores): Extract {
             $existing = Extract::withTrashed()->where('import_quotation_id', $quotation->id)->first();
             if ($existing !== null) {
                 return $existing;
@@ -117,8 +128,8 @@ class QuotationExtractBuilder
                 'import_quotation_id' => $quotation->id,
             ]);
 
-            foreach ($priorityActionIds as $id) {
-                $extract->priorityActions()->attach($id, ['score_id' => $scoreId]);
+            foreach ($scores as $priorityActionId => $scoreId) {
+                $extract->priorityActions()->attach($priorityActionId, ['score_id' => $scoreId]);
             }
 
             return $extract;

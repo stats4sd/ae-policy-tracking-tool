@@ -8,6 +8,7 @@ use App\Filament\App\Resources\Imports\Pages\ViewImport;
 use App\Filament\App\Resources\Imports\RelationManagers\CodesRelationManager;
 use App\Filament\App\Resources\Imports\RelationManagers\DocumentsRelationManager;
 use App\Filament\App\Resources\Imports\RelationManagers\PriorityActionsRelationManager;
+use App\Filament\App\Resources\Imports\RelationManagers\ReviewQueueRelationManager;
 use App\Models\Assessment;
 use App\Models\Import;
 use BackedEnum;
@@ -98,6 +99,7 @@ class ImportResource extends Resource
     public static function getRelations(): array
     {
         return [
+            ReviewQueueRelationManager::class,
             CodesRelationManager::class,
             DocumentsRelationManager::class,
             PriorityActionsRelationManager::class,
