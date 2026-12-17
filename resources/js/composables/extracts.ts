@@ -1,5 +1,5 @@
 import { scrollToSelection } from "@/composables/scrollHandler.ts";
-import { onMounted, ref, type Ref, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, type Ref, useTemplateRef, watch } from "vue";
 
 import { getTextOffset } from "@/composables/domTextOffset.ts";
 import { buildCharMap, plainToRawOffset } from "@/composables/markdownMap.ts";
@@ -16,11 +16,15 @@ export interface Extract {
     color: string;
     search_terms: Array<SearchTerm>;
     search_terms_list: string;
-    priority_actions: Array<string>;
+    priority_actions: Array<PriorityActionLink>;
     automatic?: boolean;
     verified?: boolean;
-    // score for each priority action: { priority action id: score id or null }
-    priority_action_scores?: Record<string, number | null>;
+}
+
+// A priority action an extract is linked to, with the score it has for that priority action.
+export interface PriorityActionLink {
+    priority_action_id: string;
+    score_id: number | null;
 }
 
 export interface SearchTerm {
@@ -38,18 +42,24 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     const extracts = ref<Extract[]>([]);
     const currentExtractId = ref<number | null>(null);
     const currentExtract: Ref<Extract> = ref<Extract>(null);
-    const extractPriorityActions = ref<string[]>([]); // array of selected priority action IDs
-    // the score chosen for each priority action in the form: { priority action id: score id or null }
-    const extractPriorityScores = ref<Record<string, number | null>>({});
+    // the priority actions of the extract in the form, each with its own score
+    const extractPriorityActions = ref<PriorityActionLink[]>([]);
 
-    // Scores for the selected priority actions only. A score must belong to one of them.
-    const selectedPriorityScores = (): Record<string, number | null> => {
-        const scores: Record<string, number | null> = {};
-        for (const id of extractPriorityActions.value) {
-            scores[id] = extractPriorityScores.value[id] ?? null;
-        }
-        return scores;
-    };
+    // Just the ids, for the checkboxes. A priority action that stays ticked keeps its score.
+    const extractPriorityActionIds = computed<string[]>({
+        get: () => extractPriorityActions.value.map((link) => link.priority_action_id),
+        set: (ids) => {
+            extractPriorityActions.value = ids.map(
+                (id) =>
+                    extractPriorityActions.value.find((link) => link.priority_action_id === id) ??
+                    { priority_action_id: id, score_id: null },
+            );
+        },
+    });
+
+    // a copy for sending or saving, so later edits in the form do not change it
+    const priorityActionLinks = (): PriorityActionLink[] =>
+        extractPriorityActions.value.map((link) => ({ ...link }));
 
     const showModal = ref<boolean>(false);
     const showExtractsSidebar = ref<boolean>(false);
@@ -143,8 +153,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             start_offset: startOffset,
             end_offset: endOffset,
             color: "yellow",
-            priority_actions: [...extractPriorityActions.value],
-            priority_action_scores: selectedPriorityScores(),
+            priority_actions: priorityActionLinks(),
             search_terms_list: "",
             search_terms: [],
             verified: true,
@@ -211,15 +220,11 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             extracts.value.find((h) => h.id === extractId) || null;
 
         if (currentExtract.value) {
-            extractPriorityActions.value = [
-                ...currentExtract.value.priority_actions,
-            ];
-            extractPriorityScores.value = {
-                ...(currentExtract.value.priority_action_scores ?? {}),
-            };
+            extractPriorityActions.value = currentExtract.value.priority_actions.map(
+                (link) => ({ ...link }),
+            );
         } else {
             extractPriorityActions.value = [];
-            extractPriorityScores.value = {};
         }
     };
 
@@ -237,20 +242,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         loadExtractForm(newId);
     });
 
-    // A score belongs to a priority action. When a priority action is unticked, its score goes too,
-    // so ticking it again starts with no score.
-    watch(
-        extractPriorityActions,
-        (ids) => {
-            for (const id of Object.keys(extractPriorityScores.value)) {
-                if (!ids.includes(id)) {
-                    delete extractPriorityScores.value[id];
-                }
-            }
-        },
-        { deep: true },
-    );
-
     const saveExtract = async (): Promise<boolean> => {
         const updatedExtract: Extract = {
             id: currentExtract.value.id,
@@ -263,8 +254,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             color: 'yellow', // verified extract color
             search_terms: currentExtract.value.search_terms,
             search_terms_list: currentExtract.value.search_terms_list,
-            priority_actions: [...extractPriorityActions.value],
-            priority_action_scores: selectedPriorityScores(),
+            priority_actions: priorityActionLinks(),
             verified: true, // if the user is saving the extract, it is considered verified
         };
 
@@ -274,20 +264,21 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
 
         console.log("saving extract", currentExtract.value);
 
-        // update in local extracts array
-        const index = extracts.value.findIndex(
-            (h) => h.id === currentExtract.value.id,
-        );
-        if (index !== -1) {
-            extracts.value[index] = currentExtract.value;
-        }
-
         // send update to server
         try {
-            await axios.put(
+            const response = await axios.put(
                 `/extracts/${currentExtract.value.id}`,
                 updatedExtract,
             );
+            // the server returns the extract in the same shape as when loading, including score_group
+            // the server does not store the colour change, so keep the verified colour locally
+            currentExtract.value = { ...response.data, color: updatedExtract.color };
+            const index = extracts.value.findIndex(
+                (h) => h.id === currentExtract.value.id,
+            );
+            if (index !== -1) {
+                extracts.value[index] = currentExtract.value;
+            }
             console.log("Extract updated successfully");
         } catch (error) {
             console.error("Error updating extract:", error);
@@ -323,7 +314,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         showModal,
         showExtractsSidebar,
         extractPriorityActions,
-        extractPriorityScores,
+        extractPriorityActionIds,
         confirmExtract,
         selectedText,
         focusCurrentExtract,

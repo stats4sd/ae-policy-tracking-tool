@@ -108,7 +108,7 @@
                                             :options="
                                                 types?.map(
                                                     (type) => ({
-                                                        label: scoreLabel(type),
+                                                        label: type.label,
                                                         value: type.id,
                                                     }),
                                                 ) ?? []
@@ -292,7 +292,7 @@
                                         }),
                                     )
                                 "
-                                v-model="extractPriorityActions"
+                                v-model="extractPriorityActionIds"
                             />
                         </FormKit>
                     </div>
@@ -327,15 +327,15 @@
                 </p>
                 <template v-else>
                     <div
-                        v-for="actionId in extractPriorityActions"
-                        :key="actionId"
+                        v-for="link in extractPriorityActions"
+                        :key="link.priority_action_id"
                         class="mb-3"
                     >
                         <label class="block text-sm mb-1">
-                            {{ actionId }}: {{ priorityActionName(actionId) }}
+                            {{ link.priority_action_id }}: {{ priorityActionName(link.priority_action_id) }}
                         </label>
                         <select
-                            v-model="extractPriorityScores[actionId]"
+                            v-model="link.score_id"
                             class="w-full bg-white border border-gray-300 rounded-md px-4 py-2"
                         >
                             <option :value="null">— No score assigned —</option>
@@ -345,7 +345,7 @@
                                 :value="type.id"
                                 :title="type.description ?? ''"
                             >
-                                {{ scoreLabel(type) }}
+                                {{ type.label }}
                             </option>
                         </select>
                     </div>
@@ -446,7 +446,7 @@ const {
     currentExtractId,
     showModal,
     extractPriorityActions,
-    extractPriorityScores,
+    extractPriorityActionIds,
     confirmExtract,
     selectedText,
     focusCurrentExtract,
@@ -484,17 +484,11 @@ watch(
             showModal.value = true;
             currentExtract.value = null;
             currentExtractId.value = null;
-            // a new extract starts with no scores, whatever was in the form before
-            extractPriorityScores.value = {};
-
-            // if priority actions are selected for filtering, pre-fill the form
-            if (selectedPriorityActions.value) {
-                extractPriorityActions.value = [
-                    ...selectedPriorityActions.value,
-                ];
-            } else {
-                extractPriorityActions.value = [];
-            }
+            // a new extract starts with no scores, whatever was in the form before.
+            // If priority actions are selected for filtering, pre-fill the form with them.
+            extractPriorityActions.value = (selectedPriorityActions.value ?? []).map(
+                (id) => ({ priority_action_id: id, score_id: null }),
+            );
         } else {
             // no selection
             showModal.value = false;
@@ -509,7 +503,7 @@ const priorityActionName = (actionId: string): string | undefined =>
         .find((pa) => pa)?.name;
 
 const showTypeScoreSidebar = ref<boolean>(false);
-const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches the scores in Extract.priority_action_scores)
+const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches the score_id of Extract.priority_actions)
 
 // filter extracts by priority action
 const filteredExtracts = ref<Extract[]>([]);
@@ -518,18 +512,19 @@ const updateFilteredExtracts = () => {
     filteredExtracts.value = extracts.value.filter((h) => {
         const matchesPriorityAction =
             selectedPriorityActions.value.length === 0 ||
-            h.priority_actions.some((id) =>
-                selectedPriorityActions.value.includes(id),
+            h.priority_actions.some((link) =>
+                selectedPriorityActions.value.includes(link.priority_action_id),
             );
 
         // A score belongs to a priority action. When priority actions are selected, only their
         // scores count. Otherwise any of the extract's scores can match.
-        const scoreIds =
-            selectedPriorityActions.value.length === 0
-                ? Object.values(h.priority_action_scores ?? {})
-                : selectedPriorityActions.value.map(
-                      (id) => h.priority_action_scores?.[id],
-                  );
+        const scoreIds = h.priority_actions
+            .filter(
+                (link) =>
+                    selectedPriorityActions.value.length === 0 ||
+                    selectedPriorityActions.value.includes(link.priority_action_id),
+            )
+            .map((link) => link.score_id);
         const matchesTypeScore =
             selectedTypeScore.value.length === 0 ||
             scoreIds.some((id) => id != null && selectedTypeScore.value.includes(id));
@@ -803,11 +798,8 @@ interface Score {
     group: string | null;
     description: string | null;
     name: string;
+    label: string;
 }
-
-// Constraint has no numeric value, so it is shown by name only.
-const scoreLabel = (type: Score): string =>
-    type.score === null ? type.name : `(${type.score}) ${type.name}`;
 
 const types = ref<UnwrapRef<Score[]> | null>(null);
 

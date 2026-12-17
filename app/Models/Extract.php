@@ -98,18 +98,15 @@ class Extract extends Model
     }
 
     /**
-     * Sync the priority actions and their scores in one go.
+     * Replace the priority actions of this extract, each with its own score.
      *
-     * @param  array<int, string>  $priorityActionIds
-     * @param  array<string, int|null>|null  $scores  keyed by priority action id. When null, existing scores are kept.
+     * @param  array<int, array{priority_action_id: string, score_id?: int|null}>  $links
      */
-    public function syncPriorityActions(array $priorityActionIds, ?array $scores = null): void
+    public function syncPriorityActions(array $links): void
     {
-        $existing = $scores === null ? $this->priorityActionScores() : [];
-
         $this->priorityActions()->sync(
-            collect($priorityActionIds)->unique()->mapWithKeys(fn ($id) => [
-                $id => ['score_id' => $scores !== null ? ($scores[$id] ?? null) : ($existing[$id] ?? null)],
+            collect($links)->mapWithKeys(fn (array $link) => [
+                $link['priority_action_id'] => ['score_id' => $link['score_id'] ?? null],
             ])->all()
         );
     }

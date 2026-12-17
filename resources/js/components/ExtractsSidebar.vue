@@ -54,12 +54,12 @@
                         <small class="text-gray-500">
                             PRIORITY ACTIONS:
                             <span
-                                v-for="priorityAction in extract.priority_actions"
-                                :key="priorityAction"
+                                v-for="link in extract.priority_actions"
+                                :key="link.priority_action_id"
                                 class="mr-2"
-                                :class="priorityActionClass(extract, priorityAction)"
+                                :class="priorityActionClass(link)"
                             >
-                                {{ priorityAction }}
+                                {{ link.priority_action_id }}
                             </span>
                             <span
                                 v-if="extract.priority_actions?.length == 0"
@@ -100,7 +100,7 @@ import { ref, watch } from "vue";
 
 import { SlTrash, SlPencil } from "vue-icons-plus/sl";
 
-import { type Extract } from "../composables/extracts";
+import { type Extract, type PriorityActionLink } from "../composables/extracts";
 
 const props = defineProps({
     extracts: {
@@ -115,9 +115,8 @@ const props = defineProps({
 });
 
 // The colour follows the score the extract has for that priority action.
-const priorityActionClass = (extract: Extract, priorityActionId: string) => {
-    const scoreId = extract.priority_action_scores?.[priorityActionId];
-    const group = props.scores.find((score) => score.id === scoreId)?.group;
+const priorityActionClass = (link: PriorityActionLink) => {
+    const group = props.scores.find((score) => score.id === link.score_id)?.group;
 
     if (group === "perverse_incentive") return "font-bold text-red-600";
     if (group === "going_beyond") return "font-bold text-green-600";

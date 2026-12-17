@@ -14,7 +14,8 @@ return new class extends Migration
      * - `extract_priority_action.score_id` holds the score.
      * - An extract's old score is copied to each of its priority actions, then `extracts.score_id` is dropped.
      *   An extract with no priority action loses its score: a score must belong to a priority action.
-     * - The same priority action cannot be linked twice to one extract. Duplicate rows are removed first.
+     * - The same priority action cannot be linked twice to one extract. There is no live data with duplicates,
+     *   so none are cleaned up.
      */
     public function up(): void
     {
@@ -26,16 +27,6 @@ return new class extends Migration
         DB::table('extract_priority_action')->update([
             'score_id' => DB::raw('(select extracts.score_id from extracts where extracts.id = extract_priority_action.extract_id)'),
         ]);
-
-        // Keep the oldest row of any duplicated extract + priority action pair.
-        $duplicates = DB::table('extract_priority_action as a')
-            ->join('extract_priority_action as b', function ($join) {
-                $join->on('a.extract_id', '=', 'b.extract_id')
-                    ->on('a.priority_action_id', '=', 'b.priority_action_id')
-                    ->whereColumn('a.id', '>', 'b.id');
-            })
-            ->pluck('a.id');
-        DB::table('extract_priority_action')->whereIn('id', $duplicates)->delete();
 
         Schema::table('extract_priority_action', function (Blueprint $table) {
             $table->unique(['extract_id', 'priority_action_id']);

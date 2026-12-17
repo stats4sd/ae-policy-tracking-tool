@@ -20,9 +20,9 @@ beforeEach(function () {
 
     // one extract, two priority actions, two different scores
     $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
-    $extract->syncPriorityActions([$this->first->id, $this->second->id], [
-        $this->first->id => $this->high->id,
-        $this->second->id => $this->low->id,
+    $extract->syncPriorityActions([
+        ['priority_action_id' => $this->first->id, 'score_id' => $this->high->id],
+        ['priority_action_id' => $this->second->id, 'score_id' => $this->low->id],
     ]);
 });
 
