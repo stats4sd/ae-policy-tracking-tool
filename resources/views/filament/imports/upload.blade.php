@@ -73,30 +73,30 @@
         Keep this window open until it is done. The file is read in the background afterwards.
     </p>
 
-    <input
-        type="file"
-        accept=".atlasti"
-        x-on:change="pick($event)"
-        x-bind:disabled="busy"
-        class="block w-full text-sm"
-    />
+    <input type="file" accept=".atlasti" x-ref="input" x-on:change="pick($event)" x-bind:disabled="busy" style="display: none" />
 
-    <div x-show="busy" x-cloak class="space-y-1">
-        <div class="h-2 w-full overflow-hidden rounded bg-gray-200">
-            <div class="h-2 rounded bg-primary-600" x-bind:style="'width: ' + percent + '%'"></div>
+    <div
+        x-on:click="if (!busy) $refs.input.click()"
+        x-on:dragover.prevent
+        x-on:drop.prevent="if (!busy && $event.dataTransfer.files[0]) { file = $event.dataTransfer.files[0]; error = null; sent = 0 }"
+        style="border: 2px dashed #9ca3af; border-radius: 0.5rem; padding: 2rem 1rem; text-align: center; cursor: pointer;"
+    >
+        <p style="font-weight: 600;" x-show="!file">Click here to choose a .atlasti file, or drop it here</p>
+        <p style="font-weight: 600;" x-show="file" x-cloak x-text="file ? file.name : ''"></p>
+        <p style="font-size: 0.875rem; opacity: 0.7;" x-show="file" x-cloak x-text="file ? (file.size / 1000000).toFixed(1) + ' MB. Click to choose another file.' : ''"></p>
+    </div>
+
+    <div x-show="busy" x-cloak style="margin-top: 0.5rem;">
+        <div style="height: 0.5rem; width: 100%; overflow: hidden; border-radius: 0.25rem; background: #e5e7eb;">
+            <div style="height: 0.5rem; border-radius: 0.25rem; background: #059669;" x-bind:style="'width: ' + percent + '%'"></div>
         </div>
         <p class="text-sm" x-text="percent + '% sent'"></p>
     </div>
 
-    <p x-show="error" x-cloak class="text-sm text-danger-600" x-text="error"></p>
+    <p x-show="error" x-cloak class="text-sm" style="color: #dc2626;" x-text="error"></p>
 
-    <button
-        type="button"
-        x-on:click="start()"
-        x-bind:disabled="!file || busy"
-        class="fi-btn fi-btn-size-md rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-    >
+    <x-filament::button type="button" x-on:click="start()" x-bind:disabled="!file || busy">
         <span x-show="!busy">Upload and read the file</span>
         <span x-show="busy" x-cloak>Uploading…</span>
-    </button>
+    </x-filament::button>
 </div>

@@ -73,10 +73,16 @@ it('is hidden from someone who is not an assessment admin', function () {
     expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeFalse();
 });
 
-it('is not shown before the build is finished', function () {
-    $this->import->update(['status' => ImportStatus::Building]);
-
+it('is not shown before the build, but stays when the status changes under it', function () {
+    $this->import->refresh(); // the build changed it in the database
+    $this->import->update(['status' => ImportStatus::AwaitingMapping]);
     expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeFalse();
+
+    // Filament answers 403 to a table on the page when this turns false, e.g. after a roll back or a retry.
+    foreach ([ImportStatus::Building, ImportStatus::AwaitingReview, ImportStatus::Completed, ImportStatus::RolledBack, ImportStatus::Failed] as $status) {
+        $this->import->update(['status' => $status]);
+        expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeTrue($status->value);
+    }
 });
 
 it('has an upload action on the list of imports for an admin, whose window uses the upload routes', function () {

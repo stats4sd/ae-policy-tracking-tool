@@ -48,7 +48,9 @@ class ReviewQueueRelationManager extends RelationManager
         return $pageClass === ViewImport::class
             && ImportResource::userCanManage()
             && $ownerRecord instanceof Import
-            && in_array($ownerRecord->status, [ImportStatus::AwaitingReview, ImportStatus::Completed], true);
+            // Filament checks this on every request of a table that is already on the page and answers 403 when it turns
+            // false. So the queue is hidden only in the statuses that come before the build, which an import never goes back to.
+            && ! in_array($ownerRecord->status, [ImportStatus::Uploaded, ImportStatus::Parsing, ImportStatus::AwaitingMapping], true);
     }
 
     public function isReadOnly(): bool
