@@ -2,10 +2,12 @@
 
 use App\Enums\ImportQuotationStatus;
 use App\Enums\ImportStatus;
+use App\Filament\App\Resources\Imports\ImportResource;
 use App\Filament\App\Resources\Imports\Pages\ListImports;
 use App\Filament\App\Resources\Imports\Pages\ViewImport;
 use App\Filament\App\Resources\Imports\RelationManagers\ReviewQueueRelationManager;
 use App\Imports\Build\ImportBuilder;
+use App\Models\Import;
 use App\Models\Score;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
@@ -90,4 +92,25 @@ it('has an upload action on the list of imports for an admin, whose window uses 
 
     $html = view('filament.imports.upload', ['assessmentId' => $this->import->assessment_id])->render();
     expect($html)->toContain('Choose an Atlas.ti project file')->toContain(route('import-uploads.begin'))->toContain((string) $this->import->assessment_id);
+});
+
+it('tells the user the file is being read and reloads when it has been read', function () {
+    $this->import->refresh();
+    $this->import->update(['status' => ImportStatus::Uploaded]);
+
+    $page = livewire(ViewImport::class, ['record' => $this->import->id])
+        ->assertSee('being read in the background')
+        ->assertSee('checkReading')
+        ->call('checkReading')
+        ->assertNoRedirect();
+
+    Import::whereKey($this->import->id)->update(['status' => ImportStatus::AwaitingMapping]);
+    $page->call('checkReading')->assertRedirect(ImportResource::getUrl('view', ['record' => $this->import]));
+});
+
+it('shows why a file could not be read', function () {
+    $this->import->refresh();
+    $this->import->update(['status' => ImportStatus::Failed, 'error' => 'The file is not an Atlas.ti project.']);
+
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('The file is not an Atlas.ti project.')->assertDontSee('being read in the background');
 });

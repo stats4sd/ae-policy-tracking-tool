@@ -18,6 +18,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -60,8 +61,19 @@ class ViewImport extends ViewRecord
             // While the build runs, the page asks for itself again every 5 seconds, so the summary and the buttons stay current.
             Section::make('Summary')->columns(1)->poll(fn (): ?string => $this->record->status === ImportStatus::Building ? '5s' : null)->schema([
                 TextEntry::make('status')->badge(),
+                TextEntry::make('reading')
+                    ->label('Progress')
+                    ->visible(fn (): bool => $this->isReading())
+                    ->state('The file is being read in the background. This can take a few minutes for a large project. This page checks every few seconds and reloads itself when the file has been read. It needs a queue worker to be running.'),
+                TextEntry::make('failure')
+                    ->label('Error')
+                    ->color('danger')
+                    ->visible(fn (): bool => $this->record->status === ImportStatus::Failed && $this->record->error !== null)
+                    ->state(fn (): ?string => $this->record->error),
+                View::make('filament.imports.watch-reading')->visible(fn (): bool => $this->isReading()),
                 TextEntry::make('summary')
                     ->label('Codes')
+                    ->visible(fn (): bool => ! $this->isReading() && $this->record->status !== ImportStatus::Failed)
                     ->state(function (): string {
                         $import = Import::findOrFail($this->record->id);
                         $s = app(ImportAutoMapper::class)->summary($import);
@@ -71,6 +83,7 @@ class ViewImport extends ViewRecord
                     }),
                 TextEntry::make('confirmed')
                     ->label('Mapping')
+                    ->visible(fn (): bool => ! $this->isReading() && $this->record->status !== ImportStatus::Failed)
                     ->state(fn (): string => $this->record->isMappingConfirmed()
                         ? 'Confirmed on '.$this->record->mapping_confirmed_at->format('j M Y H:i').'.'
                         : 'Not confirmed yet. Check the amber and red rows, then confirm.'),
@@ -95,6 +108,21 @@ class ViewImport extends ViewRecord
                         ->state(fn (): array => array_map(fn (array $n): string => $n['message'], $this->plan()->notices)),
                 ]),
         ]);
+    }
+
+    /** Whether the file is still being read (uploaded and waiting for the queue, or parsing). */
+    private function isReading(): bool
+    {
+        return in_array($this->record->status, [ImportStatus::Uploaded, ImportStatus::Parsing], true);
+    }
+
+    /** Called by the page every few seconds while the file is being read. Reloads the page when that is done, so the tables show up. */
+    public function checkReading(): void
+    {
+        $this->record = Import::findOrFail($this->record->id);
+        if (! $this->isReading()) {
+            $this->redirect(ImportResource::getUrl('view', ['record' => $this->record]), navigate: false);
+        }
     }
 
     private function buildSummary(): string
