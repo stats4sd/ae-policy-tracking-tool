@@ -25,27 +25,6 @@ class ExtractRequest extends FormRequest
     }
 
     /**
-     * Reject a score for a priority action the extract is not linked to.
-     *
-     * @return array<int, callable>
-     */
-    public function after(): array
-    {
-        return [
-            function ($validator) {
-                $unknown = array_diff(
-                    array_keys($this->input('priority_action_scores') ?? []),
-                    $this->input('priority_actions') ?? [],
-                );
-
-                if ($unknown !== []) {
-                    $validator->errors()->add('priority_action_scores', 'A score must belong to one of the extract\'s priority actions.');
-                }
-            },
-        ];
-    }
-
-    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -60,16 +39,28 @@ class ExtractRequest extends FormRequest
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',
             'color' => 'required|string',
-            'priority_actions' => 'nullable|array',
-            // Only the priority actions of the document's own assessment.
-            'priority_actions.*' => [
-                'integer',
-                Rule::exists('priority_actions', 'id')->where('assessment_id', PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
-            ],
-            // [priority action id => score id]. A score must belong to one of the extract's priority actions.
-            'priority_action_scores' => 'nullable|array',
-            'priority_action_scores.*' => 'nullable|integer|exists:scores,id',
+            ...self::priorityActionRules(PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
             'verified' => 'boolean',
+        ];
+    }
+
+    /**
+     * Rules for the priority actions of an extract: a list of priority actions, each with its own score.
+     * Shared with the update request. Only the priority actions of the extract's own assessment are allowed.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function priorityActionRules(?int $assessmentId): array
+    {
+        return [
+            'priority_actions' => 'nullable|array',
+            'priority_actions.*.priority_action_id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('priority_actions', 'id')->where('assessment_id', $assessmentId),
+            ],
+            'priority_actions.*.score_id' => 'nullable|integer|exists:scores,id',
         ];
     }
 }

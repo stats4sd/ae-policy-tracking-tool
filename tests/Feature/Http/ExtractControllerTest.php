@@ -97,7 +97,7 @@ describe('POST /extracts', function () {
                 'start_offset' => 0,
                 'end_offset' => 20,
                 'color' => 'blue',
-                'priority_actions' => [$priorityAction->id],
+                'priority_actions' => [['priority_action_id' => $priorityAction->id]],
             ])
             ->assertCreated();
 
@@ -226,10 +226,18 @@ describe('POST /extracts', function () {
                 'start_offset' => 0,
                 'end_offset' => 10,
                 'color' => 'blue',
-                'priority_actions' => [$first->id, $second->id],
-                'priority_action_scores' => [$first->id => $high->id, $second->id => $low->id],
+                'priority_actions' => [
+                    ['priority_action_id' => $first->id, 'score_id' => $high->id],
+                    ['priority_action_id' => $second->id, 'score_id' => $low->id],
+                ],
             ])
             ->assertCreated();
+
+        // the response lists each priority action with its own score, in priority action id order
+        expect($response->json('priority_actions'))->toEqualCanonicalizing([
+            ['priority_action_id' => $first->id, 'score_id' => $high->id],
+            ['priority_action_id' => $second->id, 'score_id' => $low->id],
+        ]);
 
         $this->assertDatabaseHas('extract_priority_action', ['extract_id' => $response->json('id'), 'priority_action_id' => $first->id, 'score_id' => $high->id]);
         $this->assertDatabaseHas('extract_priority_action', ['extract_id' => $response->json('id'), 'priority_action_id' => $second->id, 'score_id' => $low->id]);
@@ -246,8 +254,7 @@ describe('POST /extracts', function () {
                 'start_offset' => 0,
                 'end_offset' => 10,
                 'color' => 'blue',
-                'priority_actions' => [$action->id],
-                'priority_action_scores' => [$action->id => null],
+                'priority_actions' => [['priority_action_id' => $action->id, 'score_id' => null]],
             ])
             ->assertCreated();
     });
@@ -263,16 +270,14 @@ describe('POST /extracts', function () {
                 'start_offset' => 0,
                 'end_offset' => 10,
                 'color' => 'blue',
-                'priority_actions' => [$action->id],
-                'priority_action_scores' => [$action->id => 99999],
+                'priority_actions' => [['priority_action_id' => $action->id, 'score_id' => 99999]],
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['priority_action_scores.'.$action->id]);
+            ->assertJsonValidationErrors(['priority_actions.0.score_id']);
     });
 
-    it('rejects a score for a priority action the extract does not have', function () {
-        [$linked, $other] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
-        $score = Score::factory()->create();
+    it('rejects a priority action of another assessment', function () {
+        $foreign = PriorityAction::factory()->create();
 
         $this->actingAs($this->user)
             ->postJson('/extracts', [
@@ -282,11 +287,30 @@ describe('POST /extracts', function () {
                 'start_offset' => 0,
                 'end_offset' => 10,
                 'color' => 'blue',
-                'priority_actions' => [$linked->id],
-                'priority_action_scores' => [$other->id => $score->id],
+                'priority_actions' => [['priority_action_id' => $foreign->id]],
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['priority_action_scores']);
+            ->assertJsonValidationErrors(['priority_actions.0.priority_action_id']);
+    });
+
+    it('rejects the same priority action twice', function () {
+        $action = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
+
+        $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 1,
+                'extract' => 'Some text',
+                'start_offset' => 0,
+                'end_offset' => 10,
+                'color' => 'blue',
+                'priority_actions' => [
+                    ['priority_action_id' => $action->id],
+                    ['priority_action_id' => $action->id],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['priority_actions.0.priority_action_id']);
     });
 
 });
@@ -297,53 +321,66 @@ describe('PUT /extracts/{extract} scores', function () {
         [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         [$high, $low, $new] = Score::factory()->count(3)->create();
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
-        $extract->syncPriorityActions([$first->id, $second->id], [$first->id => $high->id, $second->id => $low->id]);
+        $extract->syncPriorityActions([
+            ['priority_action_id' => $first->id, 'score_id' => $high->id],
+            ['priority_action_id' => $second->id, 'score_id' => $low->id],
+        ]);
 
         $this->actingAs($this->user)
             ->putJson("/extracts/{$extract->id}", [
-                'priority_actions' => [$first->id, $second->id],
-                'priority_action_scores' => [$first->id => $new->id, $second->id => $low->id],
+                'priority_actions' => [
+                    ['priority_action_id' => $first->id, 'score_id' => $new->id],
+                    ['priority_action_id' => $second->id, 'score_id' => $low->id],
+                ],
             ])
             ->assertOk();
 
         expect($extract->fresh()->priorityActionScores())->toEqual([$first->id => $new->id, $second->id => $low->id]);
     });
 
-    it('keeps existing scores when only the priority actions are sent', function () {
+    it('drops a priority action and its score when it is left out', function () {
         [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
         $score = Score::factory()->create();
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
-        $extract->syncPriorityActions([$first->id], [$first->id => $score->id]);
+        $extract->syncPriorityActions([
+            ['priority_action_id' => $first->id, 'score_id' => $score->id],
+            ['priority_action_id' => $second->id, 'score_id' => $score->id],
+        ]);
 
         $this->actingAs($this->user)
-            ->putJson("/extracts/{$extract->id}", ['priority_actions' => [$first->id, $second->id]])
-            ->assertOk();
-
-        expect($extract->fresh()->priorityActionScores())->toEqual([$first->id => $score->id, $second->id => null]);
-    });
-
-    it('drops the score of a priority action that is removed', function () {
-        [$first, $second] = PriorityAction::factory()->count(2)->create(['assessment_id' => $this->assessment->id]);
-        $score = Score::factory()->create();
-        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
-        $extract->syncPriorityActions([$first->id, $second->id], [$first->id => $score->id, $second->id => $score->id]);
-
-        $this->actingAs($this->user)
-            ->putJson("/extracts/{$extract->id}", ['priority_actions' => [$first->id]])
+            ->putJson("/extracts/{$extract->id}", [
+                'priority_actions' => [['priority_action_id' => $first->id, 'score_id' => $score->id]],
+            ])
             ->assertOk();
 
         expect($extract->fresh()->priorityActionScores())->toEqual([$first->id => $score->id]);
     });
 
-    it('does not score a priority action twice', function () {
+    it('keeps priority actions and scores when the request does not include them', function () {
+        $action = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
+        $score = Score::factory()->create();
+        $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
+        $extract->syncPriorityActions([['priority_action_id' => $action->id, 'score_id' => $score->id]]);
+
+        $this->actingAs($this->user)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk();
+
+        expect($extract->fresh()->priorityActionScores())->toEqual([$action->id => $score->id]);
+    });
+
+    it('does not accept a priority action twice', function () {
         $action = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
         $extract = Extract::factory()->create(['policy_document_id' => $this->document->id]);
 
         $this->actingAs($this->user)
-            ->putJson("/extracts/{$extract->id}", ['priority_actions' => [$action->id, $action->id]])
-            ->assertOk();
-
-        expect($extract->fresh()->priorityActions)->toHaveCount(1);
+            ->putJson("/extracts/{$extract->id}", [
+                'priority_actions' => [
+                    ['priority_action_id' => $action->id],
+                    ['priority_action_id' => $action->id],
+                ],
+            ])
+            ->assertUnprocessable();
     });
 
 });
@@ -374,7 +411,7 @@ describe('PUT /extracts/{extract}', function () {
 
         $this->actingAs($this->user)
             ->putJson("/extracts/{$extract->id}", [
-                'priority_actions' => [$pa2->id],
+                'priority_actions' => [['priority_action_id' => $pa2->id]],
             ])
             ->assertOk();
 
@@ -509,4 +546,9 @@ describe('PUT /extracts/{extract} without priority_actions', function () {
             ->and($extract->fresh()->priorityActions->pluck('id')->all())->toBe([$pa->id]);
     });
 
+});
+
+it('exposes a label attribute on scores', function () {
+    expect(\App\Models\Score::make(['name' => 'Constraint', 'score' => null])->label)->toBe('Constraint')
+        ->and(\App\Models\Score::make(['name' => 'Good', 'score' => 2])->label)->toBe('(2) Good');
 });
