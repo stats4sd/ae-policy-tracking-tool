@@ -64,11 +64,11 @@ Doc 2's Kenya example for R3 (alignment 2, systemic fertiliser subsidy) still gi
 
 The Atlas.ti importer stores the per-quotation score only. Aggregation is a separate, later feature, so the import must keep everything it needs.
 
-- One score per extract, from the nine values above. No 0.
+- One score for each priority action on an extract (decided 2026-12-08), from the nine values above, or Constraint. No 0. An extract can have a different score for each of its priority actions. A score must belong to a priority action.
 - Kenya's sub-levels 4.1, 4.2 and 4.3 all become 4. The original code names stay in the import staging tables as a record of where each score came from.
 - 5 is stored as its own value, never converted to 4 + 1, so aggregation can tell it apart.
 - Constraint is a tenth score category with no numeric value, left out of all arithmetic (decided 2026-11-30).
-- Quotations with more than one distinct score are never resolved automatically. A person picks one in the review queue (6 in Kenya).
+- Atlas does not record which score goes with which priority action. One score is applied to every priority action of its quotation. When a quotation has several distinct scores and the pairing with its priority actions is unknown, the importer never guesses: a person pairs them in the review queue.
 - Decided 2026-11-30: the `scores` table gets a group field (alignment, going beyond, perverse incentive, constraint), so aggregation does not depend on the sign or size of the value.
 
 ## Open questions and issues in the source docs

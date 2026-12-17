@@ -129,7 +129,7 @@ describe('GET /policy-documents/{document}/extracts', function () {
             ->assertOk();
 
         $item = $response->json()[0];
-        expect($item)->toHaveKeys(['id', 'policy_document_id', 'page_number', 'extract', 'start_offset', 'end_offset', 'color', 'automatic', 'verified', 'search_terms', 'search_terms_list', 'priority_actions', 'score_id']);
+        expect($item)->toHaveKeys(['id', 'policy_document_id', 'page_number', 'extract', 'start_offset', 'end_offset', 'color', 'automatic', 'verified', 'search_terms', 'search_terms_list', 'priority_actions']);
     });
 
     it('includes priority actions in extract response', function () {
@@ -142,7 +142,7 @@ describe('GET /policy-documents/{document}/extracts', function () {
             ->getJson("/policy-documents/{$this->document->id}/extracts")
             ->assertOk();
 
-        expect($response->json()[0]['priority_actions'])->toContain($priorityAction->id);
+        expect($response->json()[0]['priority_actions'])->toBe([['priority_action_id' => $priorityAction->id, 'score_id' => null]]);
     });
 
     it('returns 404 for a non-existent document', function () {

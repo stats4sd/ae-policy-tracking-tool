@@ -7,6 +7,7 @@ use App\Http\Resources\ExtractResource;
 use App\Models\Extract;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
 class ExtractController extends Controller
 {
@@ -25,12 +26,9 @@ class ExtractController extends Controller
     {
         $validated = $request->validated();
 
-        $extract = Extract::create($validated);
+        $extract = Extract::create(Arr::except($validated, ['priority_actions']));
 
-        $priorityActions = $request->input('priority_actions', []);
-        if (! empty($priorityActions)) {
-            $extract->priorityActions()->attach($priorityActions);
-        }
+        $extract->syncPriorityActions($validated['priority_actions'] ?? []);
 
         return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 201);
     }
@@ -50,27 +48,20 @@ class ExtractController extends Controller
     {
         abort_unless($extract->isAccessibleBy($request->user()), 403);
 
-        // check priority actions exist
         $validated = $request->validate([
             'verified' => 'boolean',
-            'priority_actions' => 'array',
-            'priority_actions.*' => 'exists:priority_actions,id',
-            'score_id' => 'nullable|exists:scores,id',
+            ...ExtractRequest::priorityActionRules(),
         ]);
 
         if (isset($validated['verified'])) {
             $extract->verified = $validated['verified'];
         }
 
-        if (isset($validated['score_id'])) {
-            $extract->score_id = $validated['score_id'];
-        }
-
         $extract->save();
 
         // Only touch the priority actions when the request includes them. An empty array clears them.
         if (array_key_exists('priority_actions', $validated)) {
-            $extract->priorityActions()->sync($validated['priority_actions']);
+            $extract->syncPriorityActions($validated['priority_actions'] ?? []);
         }
 
         return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 200);

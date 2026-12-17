@@ -28,7 +28,9 @@ class PriorityAction extends Model
 
     public function extracts(): BelongsToMany
     {
-        return $this->belongsToMany(Extract::class);
+        return $this->belongsToMany(Extract::class)
+            ->using(ExtractPriorityAction::class)
+            ->withPivot('id', 'score_id');
     }
 
     /** @return HasMany<SearchTerm, $this> */

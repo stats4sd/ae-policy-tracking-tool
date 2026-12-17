@@ -125,6 +125,7 @@
                 <!-- Collapsible Extracts Card -->
                 <ExtractsSidebar
                     :extracts="filteredExtracts"
+                    :scores="types ?? []"
                     v-model:currentExtractId="currentExtractId"
                     @edit-extract="editExtract"
                     @delete-extract="deleteExtract"
@@ -227,26 +228,6 @@
             </div>
         </div>
         <div class="p-4">
-            <!-- Score assignment -->
-            <div class="w-full bg-gray-100 p-4 rounded-md mt-4">
-                <label class="block mb-2 font-semibold">Extract Score</label>
-                <select
-                    v-if="types"
-                    v-model="extractTypeId"
-                    class="w-full bg-white border border-gray-300 rounded-md px-4 py-2"
-                >
-                    <option :value="null">— No score assigned —</option>
-                    <option
-                        v-for="type in types"
-                        :key="type.id"
-                        :value="type.id"
-                    >
-                        {{ type.label }}
-                    </option>
-                </select>
-                <p v-else class="text-sm text-gray-500">Loading scores…</p>
-            </div>
-
             <div
                 v-if="!currentExtract"
                 class="w-full bg-gray-100 p-4 rounded-md mt-4"
@@ -311,7 +292,7 @@
                                         }),
                                     )
                                 "
-                                v-model="extractPriorityActions"
+                                v-model="extractPriorityActionIds"
                             />
                         </FormKit>
                     </div>
@@ -329,6 +310,46 @@
                         {{ actionId }}: {{ recommendations.find((rec) => rec.priority_actions.some((pa) => pa.id === actionId))?.priority_actions.find((pa) => pa.id === actionId)?.name }}
                     </li>
                 </ul>
+            </div>
+            <!-- Score assignment: one score for each priority action -->
+            <div class="w-full bg-gray-100 p-4 rounded-md mt-4">
+                <label class="block mb-2 font-semibold"
+                    >Score for each priority action</label
+                >
+                <p
+                    v-if="extractPriorityActions.length === 0"
+                    class="text-sm text-gray-500"
+                >
+                    Choose a priority action above to give it a score.
+                </p>
+                <p v-else-if="!types" class="text-sm text-gray-500">
+                    Loading scores…
+                </p>
+                <template v-else>
+                    <div
+                        v-for="link in extractPriorityActions"
+                        :key="link.priority_action_id"
+                        class="mb-3"
+                    >
+                        <label class="block text-sm mb-1">
+                            {{ link.priority_action_id }}: {{ priorityActionName(link.priority_action_id) }}
+                        </label>
+                        <select
+                            v-model="link.score_id"
+                            class="w-full bg-white border border-gray-300 rounded-md px-4 py-2"
+                        >
+                            <option :value="null">— No score assigned —</option>
+                            <option
+                                v-for="type in types"
+                                :key="type.id"
+                                :value="type.id"
+                                :title="type.description ?? ''"
+                            >
+                                {{ type.label }}
+                            </option>
+                        </select>
+                    </div>
+                </template>
             </div>
         </div>
         <div class="text-right py-4">
@@ -425,7 +446,7 @@ const {
     currentExtractId,
     showModal,
     extractPriorityActions,
-    extractTypeId,
+    extractPriorityActionIds,
     confirmExtract,
     selectedText,
     focusCurrentExtract,
@@ -463,15 +484,11 @@ watch(
             showModal.value = true;
             currentExtract.value = null;
             currentExtractId.value = null;
-
-            // if priority actions are selected for filtering, pre-fill the form
-            if (selectedPriorityActions.value) {
-                extractPriorityActions.value = [
-                    ...selectedPriorityActions.value,
-                ];
-            } else {
-                extractPriorityActions.value = [];
-            }
+            // a new extract starts with no scores, whatever was in the form before.
+            // If priority actions are selected for filtering, pre-fill the form with them.
+            extractPriorityActions.value = (selectedPriorityActions.value ?? []).map(
+                (id) => ({ priority_action_id: id, score_id: null }),
+            );
         } else {
             // no selection
             showModal.value = false;
@@ -480,8 +497,13 @@ watch(
     { immediate: true },
 );
 
+const priorityActionName = (actionId: string): string | undefined =>
+    recommendations.value
+        ?.map((rec) => rec.priority_actions.find((pa) => pa.id === actionId))
+        .find((pa) => pa)?.name;
+
 const showTypeScoreSidebar = ref<boolean>(false);
-const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches Extract.score_id)
+const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches the score_id of Extract.priority_actions)
 
 // filter extracts by priority action
 const filteredExtracts = ref<Extract[]>([]);
@@ -490,13 +512,22 @@ const updateFilteredExtracts = () => {
     filteredExtracts.value = extracts.value.filter((h) => {
         const matchesPriorityAction =
             selectedPriorityActions.value.length === 0 ||
-            h.priority_actions.some((id) =>
-                selectedPriorityActions.value.includes(id),
+            h.priority_actions.some((link) =>
+                selectedPriorityActions.value.includes(link.priority_action_id),
             );
 
+        // A score belongs to a priority action. When priority actions are selected, only their
+        // scores count. Otherwise any of the extract's scores can match.
+        const scoreIds = h.priority_actions
+            .filter(
+                (link) =>
+                    selectedPriorityActions.value.length === 0 ||
+                    selectedPriorityActions.value.includes(link.priority_action_id),
+            )
+            .map((link) => link.score_id);
         const matchesTypeScore =
             selectedTypeScore.value.length === 0 ||
-            selectedTypeScore.value.includes(h.score_id);
+            scoreIds.some((id) => id != null && selectedTypeScore.value.includes(id));
 
         return matchesPriorityAction && matchesTypeScore;
     });

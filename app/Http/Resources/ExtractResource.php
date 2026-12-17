@@ -15,7 +15,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class ExtractResource extends JsonResource
 {
     /** Relations the resource reads. Load them before building it. */
-    public const RELATIONS = ['priorityActions.recommendation', 'searchTerms', 'score', 'policyDocument'];
+    public const RELATIONS = ['priorityActions.recommendation', 'searchTerms', 'policyDocument'];
 
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
@@ -45,9 +45,13 @@ class ExtractResource extends JsonResource
                 ->map(fn ($term) => $term->getTranslation('phrase', $languageId, useFallbackLocale: false) ?? '')
                 ->unique()
                 ->join(', ', ' and '),
-            'priority_actions' => $this->priorityActions->sortBy('id')->pluck('id')->values(),
-            'score_id' => $this->score_id,
-            'score_group' => $this->score?->group?->value,
+            // each priority action with its own score
+            'priority_actions' => $this->priorityActions->sortBy('id')
+                ->map(fn ($action) => [
+                    'priority_action_id' => $action->id,
+                    'score_id' => $action->pivot->score_id,
+                ])
+                ->values(),
         ];
     }
 }

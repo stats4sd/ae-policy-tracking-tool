@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Extracts\Tables;
 use App\Filament\App\Resources\Extracts\Pages\ListExtracts;
 use App\Models\Extract;
 use App\Models\PriorityAction;
+use App\Models\Score;
 use App\Models\Statement;
 use App\Models\Theme;
 use Awcodes\Shout\Components\Shout;
@@ -30,6 +31,16 @@ use Illuminate\Support\HtmlString;
 
 class ExtractTable
 {
+    /**
+     * The score an extract has for one priority action.
+     */
+    private static function scoreFor(Extract $record, ?string $priorityActionId): ?Score
+    {
+        $scoreId = $record->priorityActions->firstWhere('id', $priorityActionId)?->pivot->score_id;
+
+        return $scoreId ? Score::find($scoreId) : null;
+    }
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -57,14 +68,15 @@ class ExtractTable
                     ->toggleable()
                     ->label('Theme')
                     ->wrap(),
+                // The score belongs to the priority action of the current tab, not to the extract as a whole.
                 TextColumn::make('score_label')
                     ->toggleable()
                     ->badge()
                     // Constraint has no numeric value, so show its name instead. Filament does not
                     // format a null state, so the value is built here rather than in formatStateUsing.
-                    ->getStateUsing(fn (Extract $record) => $record->score?->score ?? $record->score?->name)
-                    ->color(fn (Extract $record) => $record->score?->group?->getColor() ?? 'secondary')
-                    ->tooltip(fn (Extract $record) => $record->score->name ?? 'No Score Assigned')
+                    ->getStateUsing(fn (Extract $record, $livewire) => self::scoreFor($record, $livewire->activeTab)?->score ?? self::scoreFor($record, $livewire->activeTab)?->name)
+                    ->color(fn (Extract $record, $livewire) => self::scoreFor($record, $livewire->activeTab)?->group?->getColor() ?? 'secondary')
+                    ->tooltip(fn (Extract $record, $livewire) => self::scoreFor($record, $livewire->activeTab)?->name ?? 'No Score Assigned')
                     ->label('Score'),
 
             ])
@@ -98,10 +110,16 @@ class ExtractTable
                 Action::make('Verify Extract')
                     ->label('Edit + Verify')
                     ->icon(Heroicon::OutlinedPencilSquare)
-                    ->fillForm(fn (Extract $record) => $record->toArray())
+                    ->fillForm(fn (Extract $record, ListExtracts $livewire) => [
+                        ...$record->toArray(),
+                        'score_id' => self::scoreFor($record, $livewire->activeTab)?->id,
+                    ])
                     ->schema([
                         Select::make('score_id')
-                            ->relationship('score', 'name'),
+                            ->label(fn (ListExtracts $livewire) => 'Score for priority action '.$livewire->activeTab)
+                            ->options(fn () => Score::all()->mapWithKeys(fn (Score $score) => [
+                                $score->id => $score->score === null ? $score->name : "({$score->score}) {$score->name}",
+                            ])),
                         Select::make('theme_id')
                             ->relationship('theme', 'name'),
                         ToggleButtons::make('verified')
@@ -114,10 +132,12 @@ class ExtractTable
 
                     ])
                     ->modalDescription('Edit the scoring')
-                    ->action(function (Extract $record, array $data) {
+                    ->action(function (Extract $record, array $data, ListExtracts $livewire) {
                         $record->verified = $data['verified'];
-                        $record->score_id = $data['score_id'];
                         $record->save();
+
+                        // the score is stored on the link between this extract and this priority action
+                        $record->priorityActions()->updateExistingPivot($livewire->activeTab, ['score_id' => $data['score_id'] ?? null]);
                     }),
                 DeleteAction::make()
                     ->requiresConfirmation(),

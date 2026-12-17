@@ -73,10 +73,42 @@ class Extract extends Model
         return $this->belongsTo(PolicyDocument::class);
     }
 
-    /** @return BelongsToMany<PriorityAction, $this> */
+    /**
+     * The priority actions this extract is about. Each link carries its own score (`pivot.score_id`).
+     *
+     * @return BelongsToMany<PriorityAction, $this>
+     */
     public function priorityActions(): BelongsToMany
     {
-        return $this->belongsToMany(PriorityAction::class);
+        return $this->belongsToMany(PriorityAction::class)
+            ->using(ExtractPriorityAction::class)
+            ->withPivot('id', 'score_id');
+    }
+
+    /**
+     * Score for each priority action: [priority action id => score id or null].
+     *
+     * @return array<string, int|null>
+     */
+    public function priorityActionScores(): array
+    {
+        return $this->priorityActions
+            ->mapWithKeys(fn (PriorityAction $action) => [$action->id => $action->pivot->score_id])
+            ->all();
+    }
+
+    /**
+     * Replace the priority actions of this extract, each with its own score.
+     *
+     * @param  array<int, array{priority_action_id: string, score_id?: int|null}>  $links
+     */
+    public function syncPriorityActions(array $links): void
+    {
+        $this->priorityActions()->sync(
+            collect($links)->mapWithKeys(fn (array $link) => [
+                $link['priority_action_id'] => ['score_id' => $link['score_id'] ?? null],
+            ])->all()
+        );
     }
 
     /** @return BelongsToMany<SearchTerm, $this> */
@@ -89,12 +121,6 @@ class Extract extends Model
     public function statements(): BelongsToMany
     {
         return $this->belongsToMany(Statement::class);
-    }
-
-    /** @return BelongsTo<Score, $this> */
-    public function score(): BelongsTo
-    {
-        return $this->belongsTo(Score::class);
     }
 
     /** @return BelongsTo<Theme, $this> */
