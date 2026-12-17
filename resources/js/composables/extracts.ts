@@ -20,6 +20,7 @@ export interface Extract {
     automatic?: boolean;
     verified?: boolean;
     score_id: number;
+    score_group?: string | null;
 }
 
 export interface SearchTerm {
@@ -242,20 +243,21 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
 
         console.log("saving extract", currentExtract.value);
 
-        // update in local extracts array
-        const index = extracts.value.findIndex(
-            (h) => h.id === currentExtract.value.id,
-        );
-        if (index !== -1) {
-            extracts.value[index] = currentExtract.value;
-        }
-
         // send update to server
         try {
-            await axios.put(
+            const response = await axios.put(
                 `/extracts/${currentExtract.value.id}`,
                 updatedExtract,
             );
+            // the server returns the extract in the same shape as when loading, including score_group
+            // the server does not store the colour change, so keep the verified colour locally
+            currentExtract.value = { ...response.data, color: updatedExtract.color };
+            const index = extracts.value.findIndex(
+                (h) => h.id === currentExtract.value.id,
+            );
+            if (index !== -1) {
+                extracts.value[index] = currentExtract.value;
+            }
             console.log("Extract updated successfully");
         } catch (error) {
             console.error("Error updating extract:", error);

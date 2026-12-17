@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ExtractRequest;
+use App\Http\Resources\ExtractResource;
 use App\Models\Extract;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class ExtractController extends Controller
             $extract->priorityActions()->attach($priorityActions);
         }
 
-        return response()->json($extract, 201);
+        return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 201);
     }
 
     /**
@@ -72,7 +73,7 @@ class ExtractController extends Controller
             $extract->priorityActions()->sync($validated['priority_actions']);
         }
 
-        return response()->json($extract, 200);
+        return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 200);
     }
 
     /**

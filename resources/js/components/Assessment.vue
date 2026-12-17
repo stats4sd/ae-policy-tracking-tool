@@ -108,7 +108,7 @@
                                             :options="
                                                 types?.map(
                                                     (type) => ({
-                                                        label: `( ${type.score} ) ${type.name}`,
+                                                        label: type.label,
                                                         value: type.id,
                                                     }),
                                                 ) ?? []
@@ -241,7 +241,7 @@
                         :key="type.id"
                         :value="type.id"
                     >
-                        ({{ type.score }}) {{ type.name }}
+                        {{ type.label }}
                     </option>
                 </select>
                 <p v-else class="text-sm text-gray-500">Loading scores…</p>
@@ -763,8 +763,11 @@ const saveExtractEdits = async (): Promise<void> => {
 
 interface Score {
     id: number;
-    score: number;
+    score: number | null;
+    group: string | null;
+    description: string | null;
     name: string;
+    label: string;
 }
 
 const types = ref<UnwrapRef<Score[]> | null>(null);

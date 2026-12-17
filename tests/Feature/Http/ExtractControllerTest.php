@@ -406,3 +406,32 @@ describe('PUT /extracts/{extract} without priority_actions', function () {
     });
 
 });
+
+describe('extract JSON', function () {
+    it('includes the score group when creating and updating an extract', function () {
+        $score = \App\Models\Score::factory()->create(['group' => \App\Enums\ScoreGroup::GoingBeyond]);
+
+        $id = $this->actingAs($this->user)
+            ->postJson('/extracts', [
+                'policy_document_id' => $this->document->id,
+                'page_number' => 1,
+                'extract' => 'Text',
+                'start_offset' => 0,
+                'end_offset' => 4,
+                'color' => 'yellow',
+                'score_id' => $score->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('score_group', $score->group->value)
+            ->json('id');
+
+        $this->putJson("/extracts/{$id}", ['verified' => true, 'score_id' => $score->id])
+            ->assertOk()
+            ->assertJsonPath('score_group', $score->group->value);
+    });
+});
+
+it('exposes a label attribute on scores', function () {
+    expect(\App\Models\Score::make(['name' => 'Constraint', 'score' => null])->label)->toBe('Constraint')
+        ->and(\App\Models\Score::make(['name' => 'Good', 'score' => 2])->label)->toBe('(2) Good');
+});

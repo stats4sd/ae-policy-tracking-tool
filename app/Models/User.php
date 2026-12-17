@@ -41,6 +41,15 @@ class User extends \Stats4sd\FilamentTeamManagement\Models\User
         return $this->hasRole('admin');
     }
 
+    /**
+     * Whether the user can administer the assessment: import into it and edit its priority actions.
+     * Platform admins always can. Otherwise the user must be flagged as an admin of that assessment.
+     */
+    public function isAssessmentAdmin(Assessment $assessment): bool
+    {
+        return $this->isAdmin() || $assessment->admins()->whereKey($this->getKey())->exists();
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
         if ($panel->getId() === 'admin') {

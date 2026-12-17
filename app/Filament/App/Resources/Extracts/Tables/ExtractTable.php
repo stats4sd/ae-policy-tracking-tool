@@ -57,15 +57,13 @@ class ExtractTable
                     ->toggleable()
                     ->label('Theme')
                     ->wrap(),
-                TextColumn::make('score.score')
+                TextColumn::make('score_label')
                     ->toggleable()
                     ->badge()
-                    ->color(fn (Extract $record) => match ($record->score->score ?? null) {
-                        null => 'secondary',
-                        2 => 'success',
-                        -1 => 'danger',
-                        default => 'info',
-                    })
+                    // Constraint has no numeric value, so show its name instead. Filament does not
+                    // format a null state, so the value is built here rather than in formatStateUsing.
+                    ->getStateUsing(fn (Extract $record) => $record->score?->score ?? $record->score?->name)
+                    ->color(fn (Extract $record) => $record->score?->group?->getColor() ?? 'secondary')
                     ->tooltip(fn (Extract $record) => $record->score->name ?? 'No Score Assigned')
                     ->label('Score'),
 
@@ -100,7 +98,7 @@ class ExtractTable
                 Action::make('Verify Extract')
                     ->label('Edit + Verify')
                     ->icon(Heroicon::OutlinedPencilSquare)
-                    ->fillForm(fn(Extract $record) => $record->toArray())
+                    ->fillForm(fn (Extract $record) => $record->toArray())
                     ->schema([
                         Select::make('score_id')
                             ->relationship('score', 'name'),
