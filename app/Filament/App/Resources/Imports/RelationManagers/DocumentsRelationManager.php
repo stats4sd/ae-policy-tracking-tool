@@ -22,6 +22,9 @@ class DocumentsRelationManager extends RelationManager
 {
     use ChangesImportMapping;
 
+    /** Rendered with the page, not in a second request when the tab is opened. */
+    protected static bool $isLazy = false;
+
     protected static string $relationship = 'documents';
 
     protected static ?string $title = 'Documents';

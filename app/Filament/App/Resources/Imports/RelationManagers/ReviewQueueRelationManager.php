@@ -36,6 +36,9 @@ use LogicException;
  */
 class ReviewQueueRelationManager extends RelationManager
 {
+    /** Rendered with the page, not in a second request when the tab is opened. */
+    protected static bool $isLazy = false;
+
     protected static string $relationship = 'quotations';
 
     protected static ?string $title = 'Review queue';
