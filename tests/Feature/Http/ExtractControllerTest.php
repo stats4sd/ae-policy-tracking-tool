@@ -79,10 +79,10 @@ describe('POST /extracts', function () {
         $same = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9, 'end_page_number' => 9]);
         $crossing = Extract::factory()->create(['policy_document_id' => $this->document->id, 'page_number' => 9, 'end_page_number' => 10]);
 
-        expect($single->pageRange())->toBe('9')
-            ->and($same->pageRange())->toBe('9')
-            ->and($crossing->pageRange())->toBe('9–10')
-            ->and($crossing->endPage())->toBe(10);
+        expect($single->page_range)->toBe('9')
+            ->and($same->page_range)->toBe('9')
+            ->and($crossing->page_range)->toBe('9–10')
+            ->and($crossing->end_page)->toBe(10);
     });
 
     it('attaches priority actions to the new extract', function () {
