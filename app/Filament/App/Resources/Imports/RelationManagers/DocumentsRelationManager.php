@@ -34,7 +34,7 @@ class DocumentsRelationManager extends RelationManager
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['documentType', 'duplicateOf'])->withCount('quotations')->when($this->getTableSortColumn() === null, fn (Builder $q) => $q->orderBy('id')))
             ->defaultPaginationPageOption(50)
-            ->poll(fn (): ?string => $this->import()->status === ImportStatus::Building ? '5s' : null)
+            ->poll(fn (): ?string => $this->import()->status === ImportStatus::Building ? '10s' : null)
             ->columns([
                 TextColumn::make('name')->label('Document')->searchable()->sortable()->wrap()
                     ->description(fn (ImportDocument $r): ?string => $r->group_names ? implode(', ', $r->group_names) : null),

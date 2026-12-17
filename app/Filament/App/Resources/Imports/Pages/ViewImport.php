@@ -65,7 +65,7 @@ class ViewImport extends ViewRecord
     {
         return $schema->components([
             // While the build runs, the page asks for itself again every 5 seconds, so the summary and the buttons stay current.
-            Section::make('Summary')->columns(1)->poll(fn (): ?string => $this->record->status === ImportStatus::Building ? '5s' : null)->schema([
+            Section::make('Summary')->columns(1)->poll(fn (): ?string => $this->record->status === ImportStatus::Building ? '10s' : null)->schema([
                 TextEntry::make('status')->badge(),
                 TextEntry::make('reading')
                     ->label('Progress')
@@ -150,6 +150,9 @@ class ViewImport extends ViewRecord
     {
         $this->record = Import::findOrFail($this->record->id);
         if ($this->record->status->value === $this->watchedStatus) {
+            // Nothing to show: do not draw the page again, which would replace the buttons under the mouse.
+            $this->skipRender();
+
             return;
         }
 
