@@ -70,7 +70,15 @@ class ViewImport extends ViewRecord
                     ->color('danger')
                     ->visible(fn (): bool => $this->record->status === ImportStatus::Failed && $this->record->error !== null)
                     ->state(fn (): ?string => $this->record->error),
-                View::make('filament.imports.watch-reading')->visible(fn (): bool => $this->isReading()),
+                TextEntry::make('building')
+                    ->label('Progress')
+                    ->visible(fn (): bool => $this->record->status === ImportStatus::Building)
+                    ->state('The documents are being built in the background. The numbers below update by themselves, and this page reloads when the build is finished. It needs a queue worker to be running.'),
+                TextEntry::make('next')
+                    ->label('Next step')
+                    ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingReview)
+                    ->state('The build is finished. Go through the Review queue: pair the quotations that have no extract yet, and check the highlights. Then press "Complete import".'),
+                View::make('filament.imports.watch-progress')->visible(fn (): bool => $this->isWorking()),
                 TextEntry::make('summary')
                     ->label('Codes')
                     ->visible(fn (): bool => ! $this->isReading() && $this->record->status !== ImportStatus::Failed)
@@ -110,19 +118,47 @@ class ViewImport extends ViewRecord
         ]);
     }
 
+    /** The status the page was opened with. When it changes under the page, the page reloads. */
+    public string $watchedStatus = '';
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+        $this->watchedStatus = $this->record->status->value;
+    }
+
+    /** Whether the queue is working on the import: reading the file, or building. */
+    private function isWorking(): bool
+    {
+        return in_array($this->record->status, [ImportStatus::Uploaded, ImportStatus::Parsing, ImportStatus::Building], true);
+    }
+
     /** Whether the file is still being read (uploaded and waiting for the queue, or parsing). */
     private function isReading(): bool
     {
         return in_array($this->record->status, [ImportStatus::Uploaded, ImportStatus::Parsing], true);
     }
 
-    /** Called by the page every few seconds while the file is being read. Reloads the page when that is done, so the tables show up. */
-    public function checkReading(): void
+    /** Called by the page every few seconds while the queue works. Reloads the page, with a message, when the import has moved on, so the buttons and tables are the right ones. */
+    public function checkProgress(): void
     {
         $this->record = Import::findOrFail($this->record->id);
-        if (! $this->isReading()) {
-            $this->redirect(ImportResource::getUrl('view', ['record' => $this->record]), navigate: false);
+        if ($this->record->status->value === $this->watchedStatus) {
+            return;
         }
+
+        $failed = $this->record->status === ImportStatus::Failed;
+        $title = match ($this->record->status) {
+            ImportStatus::AwaitingMapping => 'The file has been read. Check the mapping next.',
+            ImportStatus::AwaitingReview => 'The build is finished. Review the quotations next.',
+            ImportStatus::Failed => 'The import failed.',
+            default => null,
+        };
+        if ($title !== null) {
+            $notification = Notification::make()->title($title)->persistent();
+            $failed ? $notification->body((string) $this->record->error)->danger()->send() : $notification->success()->send();
+        }
+        $this->redirect(ImportResource::getUrl('view', ['record' => $this->record]), navigate: false);
     }
 
     private function buildSummary(): string
@@ -162,7 +198,7 @@ class ViewImport extends ViewRecord
                         return;
                     }
                     $this->afterChange();
-                    Notification::make()->title("The build started for {$count} documents")->body('Reload this page to follow the progress.')->success()->send();
+                    Notification::make()->title("The build started for {$count} documents")->body('This page follows the progress by itself and reloads when the build is finished.')->success()->send();
                 }),
 
             Action::make('retryFailed')

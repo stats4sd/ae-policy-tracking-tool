@@ -100,12 +100,26 @@ it('tells the user the file is being read and reloads when it has been read', fu
 
     $page = livewire(ViewImport::class, ['record' => $this->import->id])
         ->assertSee('being read in the background')
-        ->assertSee('checkReading')
-        ->call('checkReading')
+        ->assertSee('checkProgress')
+        ->call('checkProgress')
         ->assertNoRedirect();
 
     Import::whereKey($this->import->id)->update(['status' => ImportStatus::AwaitingMapping]);
-    $page->call('checkReading')->assertRedirect(ImportResource::getUrl('view', ['record' => $this->import]));
+    $page->call('checkProgress')->assertRedirect(ImportResource::getUrl('view', ['record' => $this->import]))->assertNotified();
+});
+
+it('reloads the page with a message when the build is finished', function () {
+    $this->import->refresh();
+    Import::whereKey($this->import->id)->update(['status' => ImportStatus::Building]);
+
+    $page = livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('being built in the background')->call('checkProgress')->assertNoRedirect();
+
+    Import::whereKey($this->import->id)->update(['status' => ImportStatus::AwaitingReview]);
+    $page->call('checkProgress')->assertRedirect()->assertNotified('The build is finished. Review the quotations next.');
+});
+
+it('points to the review queue when the build is finished', function () {
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('Go through the Review queue')->assertDontSee('being built in the background');
 });
 
 it('shows why a file could not be read', function () {
