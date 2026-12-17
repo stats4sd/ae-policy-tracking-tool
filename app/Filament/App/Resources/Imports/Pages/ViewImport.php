@@ -38,6 +38,12 @@ class ViewImport extends ViewRecord
     /** The tables are wide: use the whole screen. */
     protected Width|string|null $maxContentWidth = Width::Full;
 
+    /** Says which assessment the import belongs to. */
+    public function getSubheading(): ?string
+    {
+        return 'Assessment: '.$this->record->assessment->getFilamentName();
+    }
+
     public function getTitle(): string
     {
         return "Import #{$this->record->id}";

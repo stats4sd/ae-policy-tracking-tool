@@ -11,6 +11,14 @@ class ListImports extends ListRecords
 {
     protected static string $resource = ImportResource::class;
 
+    /** Says which assessment the list is for, so a file is not uploaded to the wrong one. */
+    public function getSubheading(): ?string
+    {
+        $assessment = Filament::getTenant();
+
+        return $assessment === null ? null : 'Assessment: '.$assessment->getFilamentName();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -18,7 +26,7 @@ class ListImports extends ListRecords
                 ->label('Upload a project file')
                 ->icon('heroicon-o-arrow-up-tray')
                 ->authorize(fn (): bool => ImportResource::userCanManage())
-                ->modalHeading('Upload a project file')
+                ->modalHeading(fn (): string => 'Upload a project file to '.(Filament::getTenant()?->getFilamentName() ?? 'this assessment'))
                 ->modalContent(fn () => view('filament.imports.upload', ['assessmentId' => Filament::getTenant()?->getKey()]))
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close'),

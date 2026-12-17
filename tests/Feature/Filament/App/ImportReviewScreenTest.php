@@ -144,3 +144,12 @@ it('has Imports as the last item of the Setup sidebar, for admins only', functio
     $this->actingAs(User::factory()->create());
     expect(ImportResource::canViewAny())->toBeFalse();
 });
+
+it('shows the name of the assessment on the list and on the import page', function () {
+    $name = $this->import->assessment->getFilamentName();
+
+    livewire(ListImports::class)->assertSee('Assessment: '.$name);
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('Assessment: '.$name);
+    $list = livewire(ListImports::class)->mountAction('upload');
+    expect($list->instance()->getMountedAction()->getModalHeading())->toBe('Upload a project file to '.$name);
+});
