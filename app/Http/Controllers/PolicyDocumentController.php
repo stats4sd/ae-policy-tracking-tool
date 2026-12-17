@@ -29,6 +29,7 @@ class PolicyDocumentController extends Controller
                     'id' => $extract->id,
                     'policy_document_id' => $extract->policy_document_id,
                     'page_number' => $extract->page_number,
+                    'end_page_number' => $extract->end_page_number,
                     'extract' => $extract->extract,
                     'start_offset' => $extract->start_offset,
                     'end_offset' => $extract->end_offset,

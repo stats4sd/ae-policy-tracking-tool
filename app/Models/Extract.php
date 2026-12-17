@@ -35,6 +35,28 @@ class Extract extends Model
         });
     }
 
+    /**
+     * The page the extract ends on. Extracts that do not cross a page have no `end_page_number`.
+     */
+    protected function endPage(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): int => $this->end_page_number ?? $this->page_number,
+        );
+    }
+
+    /**
+     * The page or page range, for display and exports: "9" or "9–10".
+     */
+    protected function pageRange(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => $this->end_page > $this->page_number
+                ? $this->page_number.'–'.$this->end_page
+                : (string) $this->page_number,
+        );
+    }
+
     /** @return BelongsToThrough<Assessment, $this> */
     public function assessment(): BelongsToThrough
     {
