@@ -108,7 +108,7 @@
                                             :options="
                                                 types?.map(
                                                     (type) => ({
-                                                        label: scoreLabel(type),
+                                                        label: type.label,
                                                         value: type.id,
                                                     }),
                                                 ) ?? []
@@ -241,7 +241,7 @@
                         :key="type.id"
                         :value="type.id"
                     >
-                        {{ scoreLabel(type) }}
+                        {{ type.label }}
                     </option>
                 </select>
                 <p v-else class="text-sm text-gray-500">Loading scores…</p>
@@ -432,12 +432,7 @@ const {
     editExtract,
     saveExtract,
     deleteExtract,
-} = useExtracts(
-    documentId,
-    contentContainer,
-    documentPages,
-    (scoreId) => types.value?.find((type) => type.id === scoreId)?.group ?? null,
-);
+} = useExtracts(documentId, contentContainer, documentPages);
 
 const {
     searchQuery,
@@ -772,11 +767,8 @@ interface Score {
     group: string | null;
     description: string | null;
     name: string;
+    label: string;
 }
-
-// Constraint has no numeric value, so it is shown by name only.
-const scoreLabel = (type: Score): string =>
-    type.score === null ? type.name : `(${type.score}) ${type.name}`;
 
 const types = ref<UnwrapRef<Score[]> | null>(null);
 

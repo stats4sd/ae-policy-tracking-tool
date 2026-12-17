@@ -34,7 +34,7 @@ export interface DocumentPage {
     content: string;
 }
 
-export function useExtracts(documentId: Ref<number, number>, contentContainer: Ref<HTMLElement | null>, documentPages: Ref<DocumentPage[]>, scoreGroupOf: (scoreId: number | null) => string | null = () => null) {
+export function useExtracts(documentId: Ref<number, number>, contentContainer: Ref<HTMLElement | null>, documentPages: Ref<DocumentPage[]>) {
     const extracts = ref<Extract[]>([]);
     const currentExtractId = ref<number | null>(null);
     const currentExtract: Ref<Extract> = ref<Extract>(null);
@@ -142,8 +142,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
 
         const newExtractWithId: Extract =
             await saveExtractToDatabase(newExtract);
-        // the server response has no score_group; the colour in the sidebar needs it straight away
-        newExtractWithId.score_group = scoreGroupOf(newExtractWithId.score_id ?? null);
         extracts.value.push(newExtractWithId);
 
         // resort extracts by page_number then start_offset
@@ -236,7 +234,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             search_terms_list: currentExtract.value.search_terms_list,
             priority_actions: extractPriorityActions.value,
             score_id: extractTypeId.value, // if the user is saving the extract, it is considered verified
-            score_group: scoreGroupOf(extractTypeId.value),
             verified: true,
         };
 
@@ -246,20 +243,21 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
 
         console.log("saving extract", currentExtract.value);
 
-        // update in local extracts array
-        const index = extracts.value.findIndex(
-            (h) => h.id === currentExtract.value.id,
-        );
-        if (index !== -1) {
-            extracts.value[index] = currentExtract.value;
-        }
-
         // send update to server
         try {
-            await axios.put(
+            const response = await axios.put(
                 `/extracts/${currentExtract.value.id}`,
                 updatedExtract,
             );
+            // the server returns the extract in the same shape as when loading, including score_group
+            // the server does not store the colour change, so keep the verified colour locally
+            currentExtract.value = { ...response.data, color: updatedExtract.color };
+            const index = extracts.value.findIndex(
+                (h) => h.id === currentExtract.value.id,
+            );
+            if (index !== -1) {
+                extracts.value[index] = currentExtract.value;
+            }
             console.log("Extract updated successfully");
         } catch (error) {
             console.error("Error updating extract:", error);
