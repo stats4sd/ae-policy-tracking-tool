@@ -2,6 +2,10 @@
 
 use App\Enums\ImportQuotationStatus;
 use App\Enums\ImportStatus;
+use App\Filament\App\Clusters\Setup\Pages\TeamMembers;
+use App\Filament\App\Clusters\Setup\Resources\PriorityActions\PriorityActionResource;
+use App\Filament\App\Clusters\Setup\Resources\SearchTerms\SearchTermResource;
+use App\Filament\App\Clusters\Setup\SetupCluster;
 use App\Filament\App\Resources\Imports\ImportResource;
 use App\Filament\App\Resources\Imports\Pages\ListImports;
 use App\Filament\App\Resources\Imports\Pages\ViewImport;
@@ -127,4 +131,16 @@ it('shows why a file could not be read', function () {
     $this->import->update(['status' => ImportStatus::Failed, 'error' => 'The file is not an Atlas.ti project.']);
 
     livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('The file is not an Atlas.ti project.')->assertDontSee('being read in the background');
+});
+
+it('has Imports as the last item of the Setup sidebar, for admins only', function () {
+    $siblings = collect([PriorityActionResource::class, TeamMembers::class, SearchTermResource::class])->map(fn (string $c): ?int => $c::getNavigationSort());
+
+    expect(ImportResource::getCluster())->toBe(SetupCluster::class)
+        ->and(ImportResource::getNavigationSort())->toBeGreaterThan($siblings->filter()->max())
+        ->and(ImportResource::getNavigationItems())->not->toBeEmpty()
+        ->and(ImportResource::getUrl('index'))->toContain('/setup/imports');
+
+    $this->actingAs(User::factory()->create());
+    expect(ImportResource::canViewAny())->toBeFalse();
 });
