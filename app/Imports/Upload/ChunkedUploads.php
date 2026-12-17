@@ -106,7 +106,7 @@ class ChunkedUploads
             }
         }
 
-        $directory = storage_path('app/imports/'.$assessment->id);
+        $directory = $this->root().'/imports/'.$assessment->id;
         File::ensureDirectoryExists($directory);
         $target = $directory.'/'.Str::uuid().'.'.config("imports.upload.formats.{$meta['format']}");
 
@@ -158,8 +158,8 @@ class ChunkedUploads
     {
         $count = 0;
         $limit = now()->subHours((int) config('imports.upload.stale_after_hours'))->getTimestamp();
-        File::ensureDirectoryExists(storage_path('app/import-uploads'));
-        foreach (File::directories(storage_path('app/import-uploads')) as $directory) {
+        File::ensureDirectoryExists($this->root().'/import-uploads');
+        foreach (File::directories($this->root().'/import-uploads') as $directory) {
             if (File::lastModified($directory) < $limit) {
                 File::deleteDirectory($directory);
                 $count++;
@@ -169,9 +169,14 @@ class ChunkedUploads
         return $count;
     }
 
+    private function root(): string
+    {
+        return rtrim((string) config('imports.upload.storage_path'), '/');
+    }
+
     private function dir(string $id): string
     {
-        return storage_path('app/import-uploads/'.$id);
+        return $this->root().'/import-uploads/'.$id;
     }
 
     /**

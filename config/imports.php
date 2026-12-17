@@ -33,6 +33,8 @@ return [
     |
     */
     'upload' => [
+        // Where uploaded project files and unfinished pieces are kept. Tests point it at a temporary folder.
+        'storage_path' => env('IMPORT_STORAGE_PATH', storage_path('app')),
         'chunk_size' => (int) env('IMPORT_UPLOAD_CHUNK_SIZE', 1_000_000),
         'max_size' => (int) env('IMPORT_UPLOAD_MAX_SIZE', 2_000_000_000),
         'formats' => ['atlasti' => 'atlasti'],

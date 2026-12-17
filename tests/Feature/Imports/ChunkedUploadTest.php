@@ -12,15 +12,16 @@ use Tests\Support\MappingFixtures;
 beforeEach(function () {
     Bus::fake([ParseImportJob::class]);
     config(['imports.upload.chunk_size' => 10]);
-    File::deleteDirectory(storage_path('app/import-uploads'));
+    // Never the real storage folder: a test assessment can have the same id as one in the development database.
+    $this->root = sys_get_temp_dir().'/import-upload-test-'.uniqid();
+    config(['imports.upload.storage_path' => $this->root]);
     $this->assessment = Assessment::factory()->create();
     $this->admin = MappingFixtures::assessmentAdmin($this->assessment);
     $this->content = 'PK'.str_repeat('abcdefghij', 2).'xyz'; // 25 bytes: 3 pieces of 10, 10 and 5
 });
 
 afterEach(function () {
-    File::deleteDirectory(storage_path('app/import-uploads'));
-    File::deleteDirectory(storage_path('app/imports/'.$this->assessment->id));
+    File::deleteDirectory($this->root);
 });
 
 function begin(array $override = [], ?User $as = null)
@@ -54,7 +55,7 @@ it('receives a file in pieces and starts the import', function () {
         ->and($import->user_id)->toBe($this->admin->id)
         ->and($import->content_hash)->toBe(hash('sha256', $this->content))
         ->and(file_get_contents($import->stored_path))->toBe($this->content)
-        ->and(File::exists(storage_path('app/import-uploads/'.$id)))->toBeFalse();
+        ->and(File::exists($this->root.'/import-uploads/'.$id))->toBeFalse();
     expect($response->json('url'))->toContain('/imports/'.$import->id);
     Bus::assertDispatched(ParseImportJob::class);
 });
@@ -142,11 +143,11 @@ it('does not take an upload id that is not one', function () {
 it('deletes the pieces on abort and prunes the old unfinished uploads', function () {
     $id = begin()->json('id');
     $old = begin()->json('id');
-    touch(storage_path('app/import-uploads/'.$old), now()->subDays(3)->getTimestamp());
+    touch($this->root.'/import-uploads/'.$old, now()->subDays(3)->getTimestamp());
 
     $this->artisan('import:prune-uploads')->assertSuccessful();
-    expect(File::exists(storage_path('app/import-uploads/'.$old)))->toBeFalse()->and(File::exists(storage_path('app/import-uploads/'.$id)))->toBeTrue();
+    expect(File::exists($this->root.'/import-uploads/'.$old))->toBeFalse()->and(File::exists($this->root.'/import-uploads/'.$id))->toBeTrue();
 
     $this->actingAs($this->admin)->deleteJson(route('import-uploads.abort', $id))->assertOk();
-    expect(File::exists(storage_path('app/import-uploads/'.$id)))->toBeFalse();
+    expect(File::exists($this->root.'/import-uploads/'.$id))->toBeFalse();
 });

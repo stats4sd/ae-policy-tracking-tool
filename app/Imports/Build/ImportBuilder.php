@@ -39,6 +39,10 @@ class ImportBuilder
                 throw new LogicException('The build needs an import whose mapping is confirmed and that has not been built ('.$import->status->value.').');
             }
 
+            if (! is_file($import->stored_path) || ! is_readable($import->stored_path)) {
+                throw new LogicException('The project file is no longer on the server, so the build cannot read the documents in it. Roll this import back and upload the file again.');
+            }
+
             $documents = $import->documents()->where('include', true)->whereNull('unsupported_reason')->orderBy('id')->get();
             $import->documents()->whereKey($documents->modelKeys())->update(['build_status' => 'pending', 'build_error' => null]);
 
