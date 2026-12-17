@@ -121,7 +121,12 @@ class ReviewQueueRelationManager extends RelationManager
                 TextColumn::make('codes_list')->label('Atlas codes')->wrap()
                     ->state(fn (ImportQuotation $r): string => $r->codes->where('target_type', '!=', ImportCodeTarget::Ignore)->pluck('name')->implode(', ')),
                 TextColumn::make('flags')->badge()->color(fn (string $state): string => in_array($state, self::BLOCKING, true) ? 'danger' : 'warning'),
-                TextColumn::make('anchor_tier')->label('Highlight')->badge()->placeholder(''),
+                TextColumn::make('anchor_tier')->label('Highlight')->badge()->placeholder('')
+                    ->tooltip(fn (ImportQuotation $r): ?string => match ($r->anchor_tier) {
+                        'page_only' => 'The text was not found on the page (often a table whose cells are in a different order). The extract belongs to the page but nothing is highlighted. Check the page, then accept it.',
+                        'approximate' => 'Only part of the text was found, so the highlight may be too wide or too short.',
+                        default => null,
+                    }),
                 TextColumn::make('status')->badge(),
             ])
             ->recordActions([
