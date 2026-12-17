@@ -7,7 +7,6 @@ use App\Filament\App\Pages\AssessmentOverview;
 use App\Filament\App\Pages\RegisterAssessment;
 use App\Filament\App\Pages\Summary;
 use App\Filament\App\Resources\Extracts\ExtractResource;
-use App\Filament\App\Resources\Imports\ImportResource;
 use App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource;
 use App\Models\Assessment;
 use App\Models\PriorityAction;
@@ -97,7 +96,6 @@ class AppPanelProvider extends PanelProvider
                         NavigationGroup::make()->items([
                             ...SetupCluster::getNavigationItems(),
                             ...PolicyDocumentResource::getNavigationItems(),
-                            ...(ImportResource::userCanManage() ? ImportResource::getNavigationItems() : []),
                         ]),
                         NavigationGroup::make('2. Review Extracts')
                             ->icon(Heroicon::OutlinedCheckBadge)

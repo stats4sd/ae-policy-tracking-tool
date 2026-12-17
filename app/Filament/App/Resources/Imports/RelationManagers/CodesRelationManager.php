@@ -28,6 +28,9 @@ class CodesRelationManager extends RelationManager
 {
     use ChangesImportMapping;
 
+    /** Rendered with the page, not in a second request when the tab is opened. */
+    protected static bool $isLazy = false;
+
     protected static string $relationship = 'codes';
 
     protected static ?string $title = 'Codes';
