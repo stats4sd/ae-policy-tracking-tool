@@ -59,7 +59,7 @@
                                 class="mr-2"
                                 :class="priorityActionClass(link)"
                             >
-                                {{ link.priority_action_id }}
+                                {{ priorityActionCodes[link.priority_action_id] ?? link.priority_action_id }}
                             </span>
                             <span
                                 v-if="extract.priority_actions?.length == 0"
@@ -111,6 +111,11 @@ const props = defineProps({
     scores: {
         type: Array<{ id: number; group: string | null }>,
         default: () => [],
+    },
+    // priority action id => code. The badges show the code, not the id.
+    priorityActionCodes: {
+        type: Object as () => Record<number, string>,
+        default: () => ({}),
     },
 });
 

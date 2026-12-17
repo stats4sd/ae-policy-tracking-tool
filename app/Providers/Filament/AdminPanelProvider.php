@@ -9,6 +9,7 @@ use App\Filament\Admin\Pages\AdminDashboard;
 use App\Filament\Admin\Resources\AePrinciples\AePrincipleResource;
 use App\Filament\Admin\Resources\Assessments\AssessmentResource;
 use App\Filament\Admin\Resources\Countries\CountryResource;
+use App\Filament\Admin\Resources\DefaultPriorityActions\DefaultPriorityActionResource;
 use App\Filament\Admin\Resources\DocumentTypes\DocumentTypeResource;
 use App\Filament\Admin\Resources\Languages\LanguageResource;
 use App\Filament\Admin\Resources\Recommendations\RecommendationResource;
@@ -79,6 +80,7 @@ class AdminPanelProvider extends PanelProvider
                             ->items([
                                 ...AePrincipleResource::getNavigationItems(),
                                 ...RecommendationResource::getNavigationItems(),
+                                ...DefaultPriorityActionResource::getNavigationItems(),
                                 ...ScoreResource::getNavigationItems(),
                                 ...DocumentTypeResource::getNavigationItems(),
                                 ...CountryResource::getNavigationItems(),

@@ -16,8 +16,14 @@ class Recommendation extends Model
         return $this->belongsToMany(AePrinciple::class);
     }
 
-    public function priorityActions(): HasMany
+    /**
+     * The default priority actions. Priority actions belong to an assessment: to list those, use
+     * `$assessment->priorityActions()` and filter by recommendation.
+     *
+     * @return HasMany<DefaultPriorityAction, $this>
+     */
+    public function defaultPriorityActions(): HasMany
     {
-        return $this->hasMany(PriorityAction::class);
+        return $this->hasMany(DefaultPriorityAction::class);
     }
 }

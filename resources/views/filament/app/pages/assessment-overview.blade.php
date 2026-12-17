@@ -11,11 +11,11 @@
         </x-block-title>
 
         <div class="space-y-4 mt-4">
-            @foreach($activeRecommendation->priorityActions as $action)
+            @foreach($activePriorityActions as $action)
                 <x-filament::section
                         wire:key="{{ $action->id }}"
                         class="header-dark"
-                        heading="PRIORITY ACTION {{ $action->id }}"
+                        heading="PRIORITY ACTION {{ $action->code }}"
                         description="{{ $action->name }}"
                         :collapsible="true"
                         :collapsed="!$loop->first"

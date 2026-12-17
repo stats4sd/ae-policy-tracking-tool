@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\PolicyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ExtractRequest extends FormRequest
 {
@@ -38,22 +39,27 @@ class ExtractRequest extends FormRequest
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',
             'color' => 'required|string',
-            ...self::priorityActionRules(),
+            ...self::priorityActionRules(PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
             'verified' => 'boolean',
         ];
     }
 
     /**
      * Rules for the priority actions of an extract: a list of priority actions, each with its own score.
-     * Shared with the update request.
+     * Shared with the update request. Only the priority actions of the extract's own assessment are allowed.
      *
-     * @return array<string, string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
-    public static function priorityActionRules(): array
+    public static function priorityActionRules(?int $assessmentId): array
     {
         return [
             'priority_actions' => 'nullable|array',
-            'priority_actions.*.priority_action_id' => 'required|distinct|exists:priority_actions,id',
+            'priority_actions.*.priority_action_id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('priority_actions', 'id')->where('assessment_id', $assessmentId),
+            ],
             'priority_actions.*.score_id' => 'nullable|integer|exists:scores,id',
         ];
     }

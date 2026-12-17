@@ -45,8 +45,9 @@ class ExtractResource extends JsonResource
                 ->map(fn ($term) => $term->getTranslation('phrase', $languageId, useFallbackLocale: false) ?? '')
                 ->unique()
                 ->join(', ', ' and '),
-            // each priority action with its own score
-            'priority_actions' => $this->priorityActions->sortBy('id')
+            // each priority action with its own score, in the order of the codes (4.9 before 4.10)
+            'priority_actions' => $this->priorityActions
+                ->sortBy([['recommendation_id', 'asc'], ['number', 'asc']])
                 ->map(fn ($action) => [
                     'priority_action_id' => $action->id,
                     'score_id' => $action->pivot->score_id,

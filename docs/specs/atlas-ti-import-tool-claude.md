@@ -244,10 +244,10 @@ Where it does not simply carry over from keywords:
 
 | Table | Change |
 | --- | --- |
-| `default_priority_actions` | The current `priority_actions` table, renamed. Managed in the admin panel. Integer `id`, unique `code`, `name`, `short_name`, `recommendation_id`. |
-| `priority_actions` | New. `id`, `assessment_id` (cascade on delete), `recommendation_id` (required), `default_priority_action_id` (nullable, null on delete), `code`, `name`, `short_name`, the two generated `code_and_…` columns, nullable `import_id`. Unique on (`assessment_id`, `code`). |
-| `default_search_terms` | `priority_action_id` becomes `default_priority_action_id`. |
-| `search_terms`, `themes`, `statements`, `extract_priority_action` | `priority_action_id` changes from the string code to the integer ID of the assessment's own row. |
+| `default_priority_actions` | Built 2026-12-10. The default list, managed in the admin panel. Integer `id`, unique `code`, `number`, `name`, `short_name`, `recommendation_id`. |
+| `priority_actions` | Built 2026-12-10. `id`, `assessment_id` (cascade on delete), `recommendation_id` (required), `default_priority_action_id` (nullable, null on delete), `code`, `number`, `name`, `short_name`, the two generated `code_and_…` columns. Unique on (`assessment_id`, `code`). `import_id` is added in task A1, when the `imports` table exists. |
+| `default_search_terms` | `priority_action_id` becomes `default_priority_action_id` (integer, foreign key to `default_priority_actions`). |
+| `search_terms`, `themes`, `statements`, `extract_priority_action` | `priority_action_id` changes from the string code to the integer ID of the assessment's own row, with a real foreign key (cascade on delete and update; `themes` and `statements` had no foreign key before). |
 
 Naming follows the keyword pair (`default_search_terms` / `search_terms`), so the `PriorityAction` model stays the thing extracts link to.
 
@@ -260,12 +260,24 @@ Naming follows the keyword pair (`default_search_terms` / `search_terms`), so th
 *   **Deleting:** blocked while the action has extracts, statements or themes. The user reassigns or removes those first. Deleting an action deletes its keywords.
 *   **Scoping:** an extract may only be linked to priority actions of its own assessment. Validation in `ExtractController` currently checks only that the ID exists.
 
+#### Decisions made while building (2026-12-10)
+
+*   **The API and the viewer use the integer id**, and show the `code` to people. An id does not change when an admin renumbers an action. The viewer loads recommendations with their priority actions from `GET /policy-documents/{document}/recommendations`. `GET /recommendations` now returns recommendations only.
+*   **`number` column.** The part of the code after the dot, set with `recommendation_id` whenever a row is saved. Lists sort by (`recommendation_id`, `number`), which gives natural order with the same query on SQLite and MySQL.
+*   **Foreign keys cascade, deletion is guarded in the app.** A `restrict` on `themes` and `statements` blocked deleting an assessment for good (found on a MySQL copy). `PriorityAction::deleting` refuses to delete an action that has extracts, statements or themes.
+*   **`Recommendation::priorityActions()` was removed on purpose.** A recommendation has no list of priority actions of its own any more. Use `$assessment->priorityActions()`. There is no global scope, because jobs, exports and the API run without a tenant.
+*   **The Extracts page tab (`?tab=`) is the priority action id.** An id that is not a number, or that belongs to another assessment, falls back to the first action of the assessment.
+*   **Seeders.** `DefaultPriorityActionsTableSeeder` has the 22 actions (4.4 merged into 4.5). `DefaultSearchTermsSeeder` looks the default action up by code. `ImportDefaultSearchTerms` stops without changing anything when a CSV code is not in the default list.
+
 #### Migrating existing data
 
 *   For every assessment, including soft-deleted ones: copy the default list, then repoint `extract_priority_action`, `statements`, `themes` and `search_terms` from the code to the new row, matching on assessment and code.
 *   The default list is the published tracker's 22 actions. The platform's 4.4 and 4.5 are merged into one action, 4.5, as numbered in the tracker. Default keywords and any existing rows on 4.4 move to 4.5.
 *   Existing data does not need to survive in a meaningful form, because existing assessments will be reassessed. The repointing above is there so that nothing breaks, not to preserve results. It needs no rehearsal against production beyond a normal backup.
-*   One-way migration.
+*   One-way migration, in two files. `…100000_create_per_assessment_priority_actions` only adds (new tables and `priority_action_id_new` columns, filled by assessment and code) and can be reversed. It first checks the data and stops, before changing anything, if a row points at an unknown action or an extract has no assessment. `…110000_switch_to_per_assessment_priority_actions` switches the columns, drops the old table and cannot be reversed. MySQL cannot roll back schema changes, so the second file checks what is done at each step and can be run again after a failure.
+*   4.4 is merged into 4.5 only when both exist. An extract linked to both keeps one link and its score. The local development database already has 22 actions.
+*   Tested: `tests/Feature/Database/PerAssessmentPriorityActionsMigrationTest.php` builds the old structure on a scratch SQLite file and checks every table. Also rehearsed on a MySQL copy of the development database (14 assessments, 5,906 extract links): all counts kept, no link across assessments.
+*   **Deploying (staging):** back up the database first. Empty the queue before migrating (queued search jobs hold the old string ids). Ask users to reload after deployment, because an open page still sends the old codes.
 
 #### Code that changes
 
@@ -703,7 +715,7 @@ Using the Kenya project as the fixture:
 ## 14\. Suggested delivery order
 
 1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6.
-2.  **Per-assessment priority actions** (5.3). Tables, data migration, creation hook, scoping of every query, Setup screen, admin default list. Deliverable on its own.
+2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 to 2026-12-14: tables, data migration, creation hook, scoping of every query, viewer, admin default list, and the Setup screen for assessment admins (add, rename, renumber, delete; Setup > Priority Actions). Table actions in Filament ignore the resource's canEdit/canDelete, so each action is authorized explicitly. Search term editing stays open to all members.
 3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6.
 4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
 5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.

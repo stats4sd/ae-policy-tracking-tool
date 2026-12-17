@@ -20,6 +20,9 @@ Route::group(
 
         Route::get('/policy-documents/{document}/extracts', [PolicyDocumentController::class, 'getExtracts']);
 
+        Route::get('/policy-documents/{document}/recommendations', [PolicyDocumentController::class, 'getRecommendations'])
+            ->name('policy-document.recommendations');
+
         Route::apiResource('extracts', ExtractController::class)->only([
             'store', 'update', 'destroy',
         ]);

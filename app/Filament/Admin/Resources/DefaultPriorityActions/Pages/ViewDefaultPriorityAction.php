@@ -1,16 +1,16 @@
 <?php
 
-namespace App\Filament\Admin\Resources\PriorityActions\Pages;
+namespace App\Filament\Admin\Resources\DefaultPriorityActions\Pages;
 
-use App\Filament\Admin\Resources\PriorityActions\PriorityActionResource;
+use App\Filament\Admin\Resources\DefaultPriorityActions\DefaultPriorityActionResource;
 use App\Filament\Admin\Resources\Recommendations\RecommendationResource;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Contracts\Support\Htmlable;
 
-class ViewPriorityAction extends ViewRecord
+class ViewDefaultPriorityAction extends ViewRecord
 {
-    protected static string $resource = PriorityActionResource::class;
+    protected static string $resource = DefaultPriorityActionResource::class;
 
     public function getBreadcrumbs(): array
     {

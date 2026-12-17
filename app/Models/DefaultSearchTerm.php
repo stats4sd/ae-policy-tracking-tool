@@ -15,9 +15,9 @@ class DefaultSearchTerm extends Model
 
     public array $translatable = ['phrase'];
 
-    /** @return BelongsTo<PriorityAction, $this> */
-    public function priorityAction(): BelongsTo
+    /** @return BelongsTo<DefaultPriorityAction, $this> */
+    public function defaultPriorityAction(): BelongsTo
     {
-        return $this->belongsTo(PriorityAction::class);
+        return $this->belongsTo(DefaultPriorityAction::class);
     }
 }

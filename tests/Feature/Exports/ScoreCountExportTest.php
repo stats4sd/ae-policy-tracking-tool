@@ -14,7 +14,10 @@ beforeEach(function () {
     $this->assessment = Assessment::factory()->create();
     $this->document = PolicyDocument::factory()->create(['assessment_id' => $this->assessment->id]);
     $this->recommendation = Recommendation::factory()->create();
-    [$this->first, $this->second] = PriorityAction::factory()->count(2)->create(['recommendation_id' => $this->recommendation->id]);
+    [$this->first, $this->second] = PriorityAction::factory()->count(2)->create([
+        'assessment_id' => $this->assessment->id,
+        'recommendation_id' => $this->recommendation->id,
+    ]);
     $this->high = Score::factory()->create(['name' => 'High', 'score' => 4]);
     $this->low = Score::factory()->create(['name' => 'Low', 'score' => -2]);
 

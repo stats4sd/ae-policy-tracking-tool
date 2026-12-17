@@ -126,6 +126,7 @@
                 <ExtractsSidebar
                     :extracts="filteredExtracts"
                     :scores="types ?? []"
+                    :priority-action-codes="priorityActionCodes"
                     v-model:currentExtractId="currentExtractId"
                     @edit-extract="editExtract"
                     @delete-extract="deleteExtract"
@@ -287,7 +288,7 @@
                                     recommendation.priority_actions.map(
                                         (action) => ({
                                             label:
-                                                action.id + ': ' + action.name,
+                                                action.code + ': ' + action.name,
                                             value: action.id,
                                         }),
                                     )
@@ -307,7 +308,7 @@
                         v-for="actionId in selectedPriorityActions"
                         :key="actionId"
                     >
-                        {{ actionId }}: {{ recommendations.find((rec) => rec.priority_actions.some((pa) => pa.id === actionId))?.priority_actions.find((pa) => pa.id === actionId)?.name }}
+                        {{ priorityActionCode(actionId) }}: {{ priorityActionName(actionId) }}
                     </li>
                 </ul>
             </div>
@@ -332,7 +333,7 @@
                         class="mb-3"
                     >
                         <label class="block text-sm mb-1">
-                            {{ link.priority_action_id }}: {{ priorityActionName(link.priority_action_id) }}
+                            {{ priorityActionCode(link.priority_action_id) }}: {{ priorityActionName(link.priority_action_id) }}
                         </label>
                         <select
                             v-model="link.score_id"
@@ -384,6 +385,7 @@
 
 <script setup lang="ts">
 import {
+    computed,
     defineProps,
     onMounted,
     type Ref,
@@ -433,7 +435,7 @@ const loadDocumentPages = async (id: number): Promise<void> => {
 
 onMounted(async (): Promise<void> => {
     await loadDocumentPages(documentId.value);
-    await loadRecommendations();
+    await loadRecommendations(documentId.value);
     await loadTypes();
 
     updateFilteredExtracts();
@@ -473,6 +475,8 @@ const {
 const {
     recommendations,
     loadRecommendations,
+    findPriorityAction,
+    priorityActionCode,
     showRecommendationsSidebar,
     selectedPriorityActions,
 } = usePriorityActions();
@@ -497,10 +501,19 @@ watch(
     { immediate: true },
 );
 
-const priorityActionName = (actionId: string): string | undefined =>
-    recommendations.value
-        ?.map((rec) => rec.priority_actions.find((pa) => pa.id === actionId))
-        .find((pa) => pa)?.name;
+const priorityActionName = (actionId: number): string | undefined =>
+    findPriorityAction(actionId)?.name;
+
+// id => code, for the sidebar badges
+const priorityActionCodes = computed<Record<number, string>>(() => {
+    const codes: Record<number, string> = {};
+    for (const rec of recommendations.value) {
+        for (const pa of rec.priority_actions) {
+            codes[pa.id] = pa.code;
+        }
+    }
+    return codes;
+});
 
 const showTypeScoreSidebar = ref<boolean>(false);
 const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches the score_id of Extract.priority_actions)
