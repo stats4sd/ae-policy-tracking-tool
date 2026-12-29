@@ -62,7 +62,7 @@ Verified on the Kenya project. The file is a zip archive.
 | `project.aprx` | XML (namespace `http://www.atlasti.com/hu/desktop/ns2015`): users, documents, quotations, codes, code groups, document groups, code-to-quotation links. |
 | `contents/cnt_<MD5>_<bytes>/content` | The original document as added to Atlas. Here, the PDFs. |
 | `contents/cnt_<MD5>_<bytes>/a_<MD5>_<bytes>` | A binary "PLUT" file per PDF: Atlas's own extracted text for every page, plus a rectangle for every character. |
-| other small `content` entries | Comment text for codes and quotations (UTF-16LE after a 0x84-byte header). |
+| other small `content` entries | Comment text (type `atext3`) for the project, codes, quotations and relation types. A binary container, not plain UTF-16LE: see "Verified format details" below. |
 
 ### Quotation text is recoverable from the project file alone
 
@@ -82,6 +82,21 @@ Validation against the 2,092 quotations whose text and ID are in the CFRA workbo
 | All 4,665 in the project | Every position falls inside its page text |
 
 Appendix A gives the byte layout and a reference parser.
+
+### Verified format details (Kenya, 2026-12-15)
+
+Checked by reading every entry of the Kenya file. They refine the table above and the reference parser in Appendix A.
+
+*   **Entry names use uppercase hex.** `cnt_<MD5>_<bytes>` and `a_<MD5>_<bytes>`. Validate names case-insensitively. The byte count in the folder name always equals the size of the `content` entry.
+*   **Atlas's MD5 values are not reliable.** `content@md5` and `attachment@md5` differ from the real MD5 of the stored bytes for 34 of 85 PDFs and 34 PLUT files. Sizes always match. Never fail on an MD5 mismatch. Calculate our own hash of the bytes for duplicate detection.
+*   **`project.aprx`** starts with a UTF-8 byte order mark. Root element `storedHU`, attributes `version` (`26.0.102`) and `creatorVersion` (`26.1.2.34710`). Date attributes are ISO 8601 UTC (`2026-08-19T10:15:21Z`).
+*   **Element names.** Codes are `tags/tag`, code groups `groups/tagGroups/tagGroup`, document groups `groups/documentGroups/documentGroup`, each with `item@target_guid` members. Quotations are `documents/document/layer/quotation` (every document has exactly one `layer`), with `location/pdfIndexLoc` and an optional `comment`. Codings are `links/tagQuotLink`: `source_guid` is the code, `target_guid` is the quotation. `relations/quotQuotRel` and `tagTagRel` are relation type definitions, not data, and are ignored.
+*   **Same PDF added twice.** Two `document` elements can point at one `medium`. Kenya has one such pair (86 documents, 85 distinct PDFs). Page totals therefore differ: 6,032 pages counted per document, 5,975 pages stored in the 85 PLUT files.
+*   **A PLUT can have zero pages.** One Kenya PDF (NASIP 2026-2027, no quotations) has a 12-byte PLUT: the header and nothing else. It is a valid document without a text layer, not an error.
+*   **Cross-page figures.** 300 of the 2,678 coded quotations span pages (10 span three or more). Counting uncoded quotations too, 727 of 4,665 do.
+*   **Comments.** The `content` is a container with a 132-byte header. The text is UTF-16LE from the offset in the uint64 at byte 0x18 (132 in all 29 Kenya comments) to the offset in the uint64 at byte 0x20. Formatting data follows and must be ignored. The text ends with U+2029 (paragraph separator), which is removed; any other U+2029 is a paragraph break. Of the 29 comments, 15 belong to quotations, 1 to a code, 1 to the project and 12 to relation types.
+*   **Users.** Kenya has 3 users, one of them the `ATLAS.ti` system user. Every quotation and coding was made by one coder.
+*   **The `pass` attribute** of `hermUnit` is a project password. It is never read or stored (section 10).
 
 **Caveat:** the PLUT format is undocumented and was reverse-engineered from one project made with one Atlas version. See risks in section 13.
 
@@ -367,7 +382,8 @@ upload -> parse -> [1. confirm mapping] -> build -> [2. review] -> complete
 
 ### 6.2 Parse (automatic)
 
-*   Done by the source adapter (4.1). For Atlas.ti: check it is a zip with a `project.aprx`, and check the format version and PLUT header against the supported list. Unknown versions fail with a clear message rather than guessing.
+*   Done by the source adapter (4.1). For Atlas.ti: check it is a zip with a `project.aprx`, and check the format version and PLUT header. Any 26.x project file version is accepted. A version other than `26.0.102`, or a file not saved by ATLAS.ti for Windows, gives a warning in the import report, because only that combination has been tested. Other major versions and unknown PLUT headers fail with a clear message rather than guessing.
+*   Stop if the project has no codes, or no coded quotation that can be read. A changed file format could look like an empty project, so the message names the file version when it is newer than `26.0.102`.
 *   Read documents, quotations, codes, code groups, document groups, links and comments into staging tables (section 9).
 *   Atlas.ti adapter: recover quotation text for every coded quotation from PLUT, and keep each page's text in `import_document_pages`.
 *   Detect duplicate documents by content hash.
@@ -629,7 +645,9 @@ Staging rows are kept after completion. They are the provenance record: the orig
 | Document with no coded quotations | Imported if ticked. No extracts. |
 | Quotation text empty or whitespace | Skipped. Listed in the report. |
 | Non-PDF document, or PDF with no PLUT file | Document and its quotations reported as unsupported. Rest of the import continues. |
-| Unsupported Atlas or PLUT version | Parse fails with a clear message. |
+| Atlas file version outside 26.x, or unknown PLUT version | Parse fails with a clear message. |
+| Atlas file version 26.x other than `26.0.102`, or a file not saved by ATLAS.ti for Windows | Parsed, with a warning. |
+| No codes, or no readable coded quotations | Parse fails with a clear message. |
 | Overlapping quotations | Allowed. The viewer already nests highlights. |
 | Cross-page quotation | One extract with `end_page_number`. Each page segment is anchored separately (7). |
 | Source gives no quotation text | The adapter must recover it. If it cannot, the quotation is reported as unsupported. |
@@ -738,7 +756,7 @@ Then one block per page, in page order:
 
 | Offset in block | Type | Meaning |
 | --- | --- | --- |
-| 0 | int32 | Block length in bytes. -1 on the last page. |
+| 0 | int32 | Block length in bytes, **including these 4 bytes**. -1 on the last page. |
 | 4 | uint16 | Header length (38) |
 | 6 | uint16 | Page number, 1-based |
 | 8 | int32 × 2 | Origin x, y |
@@ -777,6 +795,13 @@ def quotation_text(pages, s_page, e_page, s_index, e_index) -> str:
     middle = "".join(pages[p] for p in range(s_page + 1, e_page))
     return pages[s_page][s_index - 1:] + middle + pages[e_page][:e_index]
 ```
+
+Notes from the Kenya check:
+
+*   The header length (38) is counted from the start of the block, so the text starts at `block start + 38 + 16 × (n + a)`.
+*   In every Kenya page `n` equals the number of characters in the page text.
+*   A file that is only the 12-byte header has no pages (see section 3).
+*   In PHP, read int32 fields with `V` and convert the sign yourself (`0xFFFFFFFF` is -1). `unpack('l')` depends on the machine's byte order.
 
 Linking a document to its PLUT file: `document@medium` → `medium@content` gives the `cnt_…` folder, which holds both `content` (the PDF) and the `a_…` PLUT file.
 
