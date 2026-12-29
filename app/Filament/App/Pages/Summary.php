@@ -10,11 +10,10 @@ use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
 use App\Models\RecommendedAction;
+use App\Models\Score;
 use App\Models\Statement;
 use App\Support\Dashboard\AssessmentSummary;
 use App\Support\Dashboard\EntryPointFinder;
-use App\Support\Dashboard\ScoreProfile;
-use App\Support\Dashboard\ScoreScale;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -40,26 +39,6 @@ class Summary extends Page
     /** Number of documents shown before "show all". */
     public const DOCUMENT_LIMIT = 12;
 
-    /**
-     * The kinds of evidence that can be listed for a priority action, with the scores each one covers.
-     *
-     * @var array<string, array{label: string, buckets: list<int|string>}>
-     */
-    public const EVIDENCE = [
-        'regressive' => ['label' => 'Perverse incentives', 'buckets' => [-4, -3, -2, -1]],
-        'commitments' => ['label' => 'Commitments', 'buckets' => [1, 2]],
-        'constraints' => ['label' => 'Constraints', 'buckets' => ['constraint']],
-        'strongest' => ['label' => 'Exemplary and operationalized', 'buckets' => [ScoreProfile::EXEMPLARY, 4, 3]],
-    ];
-
-    /** Which evidence to open when an entry point of each kind is selected. */
-    private const EVIDENCE_FOR_OPENING = [
-        'perverse_incentive' => 'regressive',
-        'commitment' => 'commitments',
-        'constraint' => 'constraints',
-        'exemplary' => 'strongest',
-    ];
-
     protected string $view = 'filament.app.pages.summary';
 
     protected static ?string $navigationLabel = '4. Summary';
@@ -76,24 +55,35 @@ class Summary extends Page
     #[Url(as: 'pa')]
     public ?string $selectedPa = null;
 
+    /**
+     * The kind of opening whose quotations are listed for the selected priority action. Nullable so that a value
+     * in the address that is not a kind of opening is dropped instead of failing the page.
+     */
     #[Url]
-    public string $evidence = 'regressive';
+    public ?OpeningType $evidence = OpeningType::PerverseIncentive;
 
     public bool $allDocuments = false;
+
+    public function mount(): void
+    {
+        $this->evidence ??= OpeningType::PerverseIncentive;
+    }
 
     public function selectPa(string $code, ?string $openingType = null): void
     {
         $this->selectedPa = $code;
 
-        if ($openingType !== null && isset(self::EVIDENCE_FOR_OPENING[$openingType])) {
-            $this->evidence = self::EVIDENCE_FOR_OPENING[$openingType];
+        if ($openingType !== null) {
+            $this->showEvidence($openingType);
         }
     }
 
-    public function showEvidence(string $kind): void
+    public function showEvidence(string $openingType): void
     {
-        if (isset(self::EVIDENCE[$kind])) {
-            $this->evidence = $kind;
+        $openingType = OpeningType::tryFrom($openingType);
+
+        if (in_array($openingType, OpeningType::withQuotations(), true)) {
+            $this->evidence = $openingType;
         }
     }
 
@@ -259,7 +249,7 @@ class Summary extends Page
 
         return [
             'assessment' => $assessment,
-            'scores' => ScoreScale::names(),
+            'scores' => Score::scaleNames(),
             'overall' => $summary->overall(),
             'index' => $summary->index(),
             'quotationCount' => $summary->quotationCount(),
@@ -276,10 +266,10 @@ class Summary extends Page
                 ->sortByDesc(fn (array $document) => $document['by_priority_action'][$selected['id']]->total())
                 ->take(8)
                 ->values(),
-            'evidenceKinds' => self::EVIDENCE,
+            'evidenceKinds' => OpeningType::withQuotations(),
             'quotations' => $selected === null
                 ? collect()
-                : $summary->quotations($selected['id'], self::EVIDENCE[$this->evidence]['buckets'] ?? [], self::EVIDENCE_LIMIT),
+                : $summary->quotations($selected['id'], $this->evidence, self::EVIDENCE_LIMIT),
             'statements' => $selected === null
                 ? collect()
                 : Statement::query()->where('priority_action_id', $selected['id'])->with('theme')->limit(5)->get(),

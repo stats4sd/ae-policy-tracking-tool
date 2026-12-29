@@ -73,11 +73,7 @@ class PolicyDocument extends Model implements HasMedia
     /** @return HasMany<Extract, $this> */
     public function verifiedExtracts(): HasMany
     {
-        // The two conditions must be grouped. Without the closure the generated SQL is
-        // `policy_document_id = ? and verified = ? or automatic = ?`, which counts every
-        // manual extract in the database against every document.
-        return $this->hasMany(Extract::class)
-            ->where(fn ($query) => $query->where('extracts.verified', true)->orWhere('extracts.automatic', false));
+        return $this->hasMany(Extract::class)->verified();
     }
 
     /**

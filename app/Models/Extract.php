@@ -43,6 +43,19 @@ class Extract extends Model
     }
 
     /**
+     * Extracts that count as evidence: verified, or added by a person. The two conditions are grouped, so the scope
+     * is safe to combine with other conditions.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeVerified(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where('extracts.verified', true)
+            ->orWhere('extracts.automatic', false));
+    }
+
+    /**
      * Extracts that cover page N: they start on it, end on it, or run across it.
      *
      * @param  Builder<static>  $query

@@ -8,6 +8,7 @@ use App\Models\RecommendedAction;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Livewire\Livewire;
 use Tests\Support\ScoredEvidence;
 
 beforeEach(function () {
@@ -49,11 +50,18 @@ it('shows the regressive quotations of a priority action selected from a pervers
 
     livewire(Summary::class)
         ->call('selectPa', '3.3', OpeningType::PerverseIncentive->value)
-        ->assertSet('evidence', 'regressive')
+        ->assertSet('evidence', OpeningType::PerverseIncentive)
         ->assertSee('Only certified seed may be sold.')
         ->assertDontSee('Farmers will be supported to diversify.')
-        ->call('showEvidence', 'commitments')
+        ->call('showEvidence', OpeningType::Commitment->value)
         ->assertSee('Farmers will be supported to diversify.');
+});
+
+it('opens when the address names a kind of evidence that does not exist', function () {
+    Livewire::withQueryParams(['evidence' => 'nonsense'])
+        ->test(Summary::class)
+        ->assertSuccessful()
+        ->assertSet('evidence', OpeningType::PerverseIncentive);
 });
 
 describe('recommended actions', function () {

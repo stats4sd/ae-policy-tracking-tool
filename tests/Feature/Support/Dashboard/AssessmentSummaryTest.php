@@ -93,7 +93,7 @@ describe('scores', function () {
         $action = ScoredEvidence::priorityAction($this->assessment, '3.1');
         ScoredEvidence::quotations($this->document, $action, [-1, -4, 2]);
 
-        $quotations = AssessmentSummary::for($this->assessment)->quotations($action->id, [-4, -3, -2, -1]);
+        $quotations = AssessmentSummary::for($this->assessment)->quotations($action->id, OpeningType::PerverseIncentive);
 
         expect($quotations->pluck('score')->map(fn ($score) => (int) $score)->all())->toBe([-4, -1]);
     });

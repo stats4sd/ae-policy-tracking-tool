@@ -3,8 +3,8 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Enums\AssessmentStatus;
+use App\Models\Score;
 use App\Support\Dashboard\Portfolio;
-use App\Support\Dashboard\ScoreScale;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -46,7 +46,7 @@ class AdminDashboard extends Page
             'recommendationHeadings' => $portfolio->recommendationHeadings(),
             'stalledAfterDays' => Portfolio::STALLED_AFTER_DAYS,
             'portfolio' => $portfolio,
-            'scoreNames' => ScoreScale::names(),
+            'scoreNames' => Score::scaleNames(),
         ];
     }
 }

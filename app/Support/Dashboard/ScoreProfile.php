@@ -2,8 +2,6 @@
 
 namespace App\Support\Dashboard;
 
-use App\Enums\ScoreGroup;
-
 /**
  * The scores of a set of quotations: how many carry each score, how many are constraints and how many have no score
  * yet. It gives the aggregate score of the set by the rule in docs/CFS Policy Tracking Scoring System.md:
@@ -25,43 +23,6 @@ final readonly class ScoreProfile
     public function __construct(array $counts = [], public int $constraints = 0, public int $unscored = 0)
     {
         $this->counts = array_replace(array_fill_keys(self::SCALE, 0), array_intersect_key($counts, array_flip(self::SCALE)));
-    }
-
-    /**
-     * Where a score is counted: its place on the scale, 'constraint', or 'unscored' when there is no score.
-     * Reads the group of the score, not the sign of its value.
-     */
-    public static function bucket(?ScoreGroup $group, ?int $value): int|string
-    {
-        return match ($group) {
-            ScoreGroup::GoingBeyond => self::EXEMPLARY,
-            ScoreGroup::Alignment => max(1, min(4, (int) $value)),
-            ScoreGroup::PerverseIncentive => -max(1, min(4, abs((int) $value))),
-            ScoreGroup::Constraint => 'constraint',
-            null => 'unscored',
-        };
-    }
-
-    /**
-     * @param  iterable<array{0: int|string, 1: int}>  $pairs  [bucket, number of quotations]
-     */
-    public static function fromBuckets(iterable $pairs): self
-    {
-        $counts = [];
-        $constraints = 0;
-        $unscored = 0;
-
-        foreach ($pairs as [$bucket, $count]) {
-            if ($bucket === 'constraint') {
-                $constraints += $count;
-            } elseif ($bucket === 'unscored') {
-                $unscored += $count;
-            } else {
-                $counts[$bucket] = ($counts[$bucket] ?? 0) + $count;
-            }
-        }
-
-        return new self($counts, $constraints, $unscored);
     }
 
     public static function merge(self ...$profiles): self

@@ -170,8 +170,7 @@ class Assessment extends Team implements HasName
     /** @return HasManyThrough<Extract, PolicyDocument, $this> */
     public function verifiedExtracts(): HasManyThrough
     {
-        return $this->hasManyThrough(Extract::class, PolicyDocument::class)
-            ->where(fn ($q) => $q->where('extracts.verified', true)->orWhere('extracts.automatic', false));
+        return $this->hasManyThrough(Extract::class, PolicyDocument::class)->verified();
     }
 
     /** @return BelongsTo<Language, $this> */

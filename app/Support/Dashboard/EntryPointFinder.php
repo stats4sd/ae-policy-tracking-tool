@@ -3,6 +3,8 @@
 namespace App\Support\Dashboard;
 
 use App\Enums\OpeningType;
+use App\Models\Score;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -61,7 +63,7 @@ class EntryPointFinder
             ->filter(fn (array $action) => $action['profile']->regressive() > 0)
             ->map(function (array $action) {
                 $profile = $action['profile'];
-                $documents = $this->documentCount($action, [-1, -2, -3, -4]);
+                $documents = $this->documentCount($action, OpeningType::PerverseIncentive->isEvidencedBy(...));
                 $entrenched = $profile->entrenchedRegressive();
 
                 return $this->entry(
@@ -91,7 +93,7 @@ class EntryPointFinder
                     OpeningType::Commitment,
                     $action,
                     "{$profile->commitments()} of {$profile->supportive()} supportive quotations ({$profile->commitmentShare()}%) stop at recognition or a plan, in "
-                        .$this->count($this->documentCount($action, [1, 2]), 'document').'.',
+                        .$this->count($this->documentCount($action, OpeningType::Commitment->isEvidencedBy(...)), 'document').'.',
                     "Back the commitments with a mandate, budget and monitoring: {$action['short_name']}",
                     $profile->commitmentShare() * 1000 + $profile->commitments(),
                 );
@@ -108,7 +110,7 @@ class EntryPointFinder
             ->map(fn (array $action) => $this->entry(
                 OpeningType::Constraint,
                 $action,
-                $this->count($action['profile']->constraints, 'constraint').' named in '.$this->count($this->documentCount($action, ['constraint']), 'document').'.',
+                $this->count($action['profile']->constraints, 'constraint').' named in '.$this->count($this->documentCount($action, OpeningType::Constraint->isEvidencedBy(...)), 'document').'.',
                 "Address the constraints the policies name: {$action['short_name']}",
                 $action['profile']->constraints,
             ))
@@ -132,7 +134,7 @@ class EntryPointFinder
                         $exemplary > 0 ? "{$exemplary} exemplary" : null,
                         $operationalized > 0 ? "{$operationalized} operationalized" : null,
                     ])->filter()->implode(' and ').' '.Str::plural('quotation', $exemplary + $operationalized).' in '
-                        .$this->count($this->documentCount($action, [4, ScoreProfile::EXEMPLARY]), 'document').'.',
+                        .$this->count($this->documentCount($action, fn (Score $score) => in_array($score->scalePlace(), [4, ScoreProfile::EXEMPLARY], true)), 'document').'.',
                     "Protect and extend what already works: {$action['short_name']}",
                     $exemplary * 10000 + $operationalized,
                 );
@@ -209,15 +211,15 @@ class EntryPointFinder
     }
 
     /**
-     * Number of documents in which a priority action has a quotation with one of the given scores.
+     * Number of documents in which a priority action has a quotation with a score that passes the test.
      *
      * @param  array<string, mixed>  $action
-     * @param  list<int|string>  $buckets
+     * @param  Closure(Score): bool  $isEvidence
      */
-    private function documentCount(array $action, array $buckets): int
+    private function documentCount(array $action, Closure $isEvidence): int
     {
         return $action['links']
-            ->filter(fn (object $link) => in_array($link->bucket, $buckets, true))
+            ->filter(fn (object $link) => $link->score !== null && $isEvidence($link->score))
             ->unique('policy_document_id')
             ->count();
     }

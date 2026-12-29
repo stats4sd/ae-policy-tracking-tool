@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\Models\Score;
+use App\Support\Dashboard\ScoreProfile;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasIcon;
 use Filament\Support\Contracts\HasLabel;
@@ -52,6 +54,39 @@ enum OpeningType: string implements HasColor, HasIcon, HasLabel
     public function isReportHeading(): bool
     {
         return ! in_array($this, [self::Commitment, self::Window], true);
+    }
+
+    /**
+     * The kinds whose evidence can be listed as quotations, in the order of the evidence tabs. A gap is an absence
+     * of quotations and a renewal window is a property of a document, so neither has quotations to list.
+     *
+     * @return list<self>
+     */
+    public static function withQuotations(): array
+    {
+        return [self::PerverseIncentive, self::Commitment, self::Constraint, self::Exemplary];
+    }
+
+    /** Whether a quotation that carries the score is evidence for an opening of this kind. */
+    public function isEvidencedBy(Score $score): bool
+    {
+        return match ($this) {
+            self::PerverseIncentive => $score->group === ScoreGroup::PerverseIncentive,
+            self::Constraint => $score->isConstraint(),
+            self::Commitment => in_array($score->scalePlace(), [1, 2], true),
+            self::Exemplary => in_array($score->scalePlace(), [3, 4, ScoreProfile::EXEMPLARY], true),
+            self::Gap, self::Window => false,
+        };
+    }
+
+    /** Heading of the list of quotations that are evidence for this kind. */
+    public function getEvidenceLabel(): string
+    {
+        return match ($this) {
+            self::Commitment => 'Commitments',
+            self::Exemplary => 'Exemplary and operationalized',
+            default => $this->getLabel(),
+        };
     }
 
     public function getColor(): string

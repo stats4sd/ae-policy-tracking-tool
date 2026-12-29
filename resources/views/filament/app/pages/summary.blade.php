@@ -330,14 +330,14 @@
                                 </div>
                                 <div>
                                     <div class="mb-3 flex flex-wrap gap-2">
-                                        @foreach($evidenceKinds as $kind => $definition)
-                                            <button type="button" wire:click="showEvidence('{{ $kind }}')"
+                                        @foreach($evidenceKinds as $kind)
+                                            <button type="button" wire:click="showEvidence('{{ $kind->value }}')"
                                                     @class([
                                                         'border px-2.5 py-1 text-xs font-medium',
                                                         'border-gray-900 bg-gray-900 text-white' => $evidence === $kind,
                                                         'border-gray-300 bg-white text-gray-700 hover:border-gray-500' => $evidence !== $kind,
                                                     ])>
-                                                {{ $definition['label'] }}
+                                                {{ $kind->getEvidenceLabel() }}
                                             </button>
                                         @endforeach
                                     </div>

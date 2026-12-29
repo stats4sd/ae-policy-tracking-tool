@@ -2,7 +2,7 @@
 
 namespace App\Support\Dashboard;
 
-use App\Enums\ScoreGroup;
+use App\Enums\OpeningType;
 use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
@@ -20,8 +20,11 @@ use Illuminate\Support\Facades\DB;
  */
 class AssessmentSummary
 {
-    /** @var Collection<int, object{extract_id: int, priority_action_id: int, policy_document_id: int, bucket: int|string}>|null */
+    /** @var Collection<int, object{extract_id: int, priority_action_id: int, policy_document_id: int, score: Score|null, place: int|null}>|null */
     private ?Collection $links = null;
+
+    /** @var Collection<int, Score>|null */
+    private ?Collection $scores = null;
 
     /** @var Collection<int, array<string, mixed>>|null */
     private ?Collection $priorityActions = null;
@@ -36,41 +39,50 @@ class AssessmentSummary
         return new self($assessment);
     }
 
-    /** Every verified quotation and priority action pair of the assessment, with where its score is counted. */
+    /**
+     * Every verified quotation and priority action pair of the assessment, with the score of the pair and its place
+     * on the scale. Read as plain rows: there can be thousands, and nothing here needs the models.
+     */
     private function links(): Collection
     {
-        return $this->links ??= DB::table('extract_priority_action as link')
-            ->join('extracts', 'extracts.id', '=', 'link.extract_id')
-            ->join('policy_documents', 'policy_documents.id', '=', 'extracts.policy_document_id')
-            ->leftJoin('scores', 'scores.id', '=', 'link.score_id')
-            ->where('policy_documents.assessment_id', $this->assessment->getKey())
-            ->whereNull('extracts.deleted_at')
-            ->where(fn ($query) => $query->where('extracts.verified', true)->orWhere('extracts.automatic', false))
-            ->get([
-                'link.extract_id',
-                'link.priority_action_id',
-                'extracts.policy_document_id',
-                'scores.group as score_group',
-                'scores.score as score_value',
-            ])
-            ->map(fn (object $row) => (object) [
-                'extract_id' => (int) $row->extract_id,
-                'priority_action_id' => (int) $row->priority_action_id,
-                'policy_document_id' => (int) $row->policy_document_id,
-                'bucket' => ScoreProfile::bucket(
-                    $row->score_group === null ? null : ScoreGroup::from($row->score_group),
-                    $row->score_value === null ? null : (int) $row->score_value,
-                ),
-            ]);
+        return $this->links ??= $this->assessment->verifiedExtracts()
+            ->join('extract_priority_action as link', 'link.extract_id', '=', 'extracts.id')
+            ->toBase()
+            ->get(['link.extract_id', 'link.priority_action_id', 'extracts.policy_document_id', 'link.score_id'])
+            ->map(function (object $row) {
+                $score = $this->scores()->get($row->score_id);
+
+                return (object) [
+                    'extract_id' => (int) $row->extract_id,
+                    'priority_action_id' => (int) $row->priority_action_id,
+                    'policy_document_id' => (int) $row->policy_document_id,
+                    'score' => $score,
+                    'place' => $score?->scalePlace(),
+                ];
+            });
     }
 
-    /** @param Collection<int, object> $links */
+    /** @return Collection<int, Score> every score, by id */
+    private function scores(): Collection
+    {
+        return $this->scores ??= Score::all()->keyBy('id');
+    }
+
+    /**
+     * A quotation counts once for each distinct place on the scale it carries among the links, once as a constraint
+     * and once as not scored.
+     *
+     * @param  Collection<int, object>  $links
+     */
     private function profile(Collection $links): ScoreProfile
     {
-        return ScoreProfile::fromBuckets(
-            $links->unique(fn (object $link) => "{$link->extract_id}|{$link->bucket}")
-                ->countBy('bucket')
-                ->map(fn (int $count, int|string $bucket) => [$bucket, $count])
+        [$scored, $others] = $links->partition(fn (object $link) => $link->place !== null);
+        [$constraints, $unscored] = $others->partition(fn (object $link) => (bool) $link->score?->isConstraint());
+
+        return new ScoreProfile(
+            $scored->unique(fn (object $link) => "{$link->extract_id}|{$link->place}")->countBy('place')->all(),
+            $constraints->unique('extract_id')->count(),
+            $unscored->unique('extract_id')->count(),
         );
     }
 
@@ -98,14 +110,9 @@ class AssessmentSummary
         }
 
         $links = $this->links()->groupBy('priority_action_id');
-        $statements = DB::table('statements')
-            ->where('assessment_id', $this->assessment->getKey())
-            ->whereNotNull('priority_action_id')
-            ->groupBy('priority_action_id')
-            ->pluck(DB::raw('count(*)'), 'priority_action_id');
 
-        return $this->priorityActions = $this->assessment->priorityActions()->ordered()->get()
-            ->mapWithKeys(function (PriorityAction $action) use ($links, $statements) {
+        return $this->priorityActions = $this->assessment->priorityActions()->ordered()->withCount('statements')->get()
+            ->mapWithKeys(function (PriorityAction $action) use ($links) {
                 $own = $links->get($action->id, collect());
 
                 return [$action->id => [
@@ -116,7 +123,7 @@ class AssessmentSummary
                     'recommendation_id' => $action->recommendation_id,
                     'profile' => $this->profile($own),
                     'documents' => $own->unique('policy_document_id')->count(),
-                    'statements' => (int) ($statements[$action->id] ?? 0),
+                    'statements' => (int) $action->statements_count,
                     'links' => $own,
                 ]];
             });
@@ -204,33 +211,29 @@ class AssessmentSummary
     }
 
     /**
-     * Verified quotations of one priority action that carry one of the given scores, for showing as evidence.
-     * Most regressive first when the scores are regressive, strongest first otherwise.
+     * Verified quotations of one priority action that are evidence for a kind of opening.
+     * Most regressive first for perverse incentives, strongest first otherwise.
      *
-     * @param  list<int|string>  $buckets  places on the scale (-4 to 5) or 'constraint'
      * @return Collection<int, object{id: int, text: string, page: int|null, document_id: int, document: string, year: int|null, score: int|null, score_name: string}>
      */
-    public function quotations(int $priorityActionId, array $buckets, int $limit = 5): Collection
+    public function quotations(int $priorityActionId, OpeningType $openingType, int $limit = 5): Collection
     {
-        $scores = Score::all()->filter(fn (Score $score) => in_array(ScoreProfile::bucket($score->group, $score->score), $buckets, true));
+        $scores = $this->scores()->filter(fn (Score $score) => $openingType->isEvidencedBy($score));
 
         if ($scores->isEmpty()) {
             return collect();
         }
 
-        return DB::table('extract_priority_action as link')
-            ->join('extracts', 'extracts.id', '=', 'link.extract_id')
-            ->join('policy_documents', 'policy_documents.id', '=', 'extracts.policy_document_id')
+        return $this->assessment->verifiedExtracts()
+            ->join('extract_priority_action as link', 'link.extract_id', '=', 'extracts.id')
             ->join('scores', 'scores.id', '=', 'link.score_id')
-            ->where('policy_documents.assessment_id', $this->assessment->getKey())
             ->where('link.priority_action_id', $priorityActionId)
             ->whereIn('link.score_id', $scores->modelKeys())
-            ->whereNull('extracts.deleted_at')
-            ->where(fn ($query) => $query->where('extracts.verified', true)->orWhere('extracts.automatic', false))
-            ->orderBy('scores.score', min(array_filter($buckets, 'is_int') ?: [1]) < 0 ? 'asc' : 'desc')
+            ->orderBy('scores.score', $openingType === OpeningType::PerverseIncentive ? 'asc' : 'desc')
             ->orderByDesc('policy_documents.year')
             ->orderBy('extracts.id')
             ->limit($limit)
+            ->toBase()
             ->get([
                 'extracts.id',
                 'extracts.extract as text',

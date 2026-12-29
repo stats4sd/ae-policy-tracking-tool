@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ScoreGroup;
 use App\Support\Dashboard\ScoreProfile;
 
 /** Builds a profile from a plain list of quotation scores. */
@@ -35,17 +34,6 @@ it('has evidence but scores 0 when there are only constraints', function () {
     expect($profile->hasEvidence())->toBeTrue()
         ->and($profile->score())->toBe(0);
 });
-
-it('counts a score by its group, not by the sign of its value', function (?ScoreGroup $group, ?int $value, int|string $bucket) {
-    expect(ScoreProfile::bucket($group, $value))->toBe($bucket);
-})->with([
-    [ScoreGroup::Alignment, 3, 3],
-    [ScoreGroup::GoingBeyond, 5, 5],
-    [ScoreGroup::PerverseIncentive, -2, -2],
-    [ScoreGroup::PerverseIncentive, 2, -2],
-    [ScoreGroup::Constraint, null, 'constraint'],
-    [null, null, 'unscored'],
-]);
 
 it('says what the score would be without the regressive quotations', function () {
     expect(profileOf(4, 5, -4)->scoreWithoutRegressive())->toBe(5);
