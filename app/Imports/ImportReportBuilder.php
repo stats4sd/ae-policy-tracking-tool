@@ -88,7 +88,8 @@ class ImportReportBuilder
                 $withComment++;
             }
         }
-        $staged = count($p->quotations);
+        $merger = DuplicateQuotationMerger::for($p);
+        $readable = count($p->quotations);
         $unsupported = count($p->unsupportedQuotations);
 
         return [
@@ -111,10 +112,13 @@ class ImportReportBuilder
                 'groups' => $groups,
             ],
             'quotations' => [
-                'in_source' => $staged + $unsupported + $p->uncodedQuotationCount,
-                'coded' => $staged + $unsupported,
+                'in_source' => $readable + $unsupported + $p->uncodedQuotationCount,
+                'coded' => $readable + $unsupported,
                 'uncoded' => $p->uncodedQuotationCount,
-                'staged' => $staged,
+                'staged' => $readable - $merger->repeated,
+                // Quotations of duplicate documents: moved to the document that is kept, or merged into the same quotation there.
+                'moved_from_duplicates' => $merger->moved,
+                'merged_with_duplicates' => $merger->repeated,
                 'unsupported_count' => $unsupported,
                 'unsupported' => array_slice($p->unsupportedQuotations, 0, self::MAX_LISTED),
                 'cross_page' => $cross,

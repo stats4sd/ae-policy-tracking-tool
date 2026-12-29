@@ -24,9 +24,10 @@ class ImportStager
             $this->wipe($import);
             $docIds = $this->documents($import, $project);
             $this->pages($project, $docIds);
-            $codeIds = $this->codes($import, $project);
-            $quotationIds = $this->quotations($import, $project, $docIds);
-            $this->codings($project, $codeIds, $quotationIds);
+            $merger = DuplicateQuotationMerger::for($project);
+            $codeIds = $this->codes($import, $project, $merger);
+            $quotationIds = $this->quotations($import, $project, $docIds, $merger);
+            $this->codings($project, $codeIds, $quotationIds, $merger);
         });
     }
 
@@ -89,11 +90,11 @@ class ImportStager
     }
 
     /** @return array<string, int> source id => import_codes.id */
-    private function codes(Import $import, ParsedProject $p): array
+    private function codes(Import $import, ParsedProject $p, DuplicateQuotationMerger $merger): array
     {
         $count = [];
-        foreach ($p->codings as $c) {
-            $count[$c->codeId] = ($count[$c->codeId] ?? 0) + 1;
+        foreach ($this->mergedCodings($p, $merger) as [$codeId]) {
+            $count[$codeId] = ($count[$codeId] ?? 0) + 1;
         }
         $now = now();
         $rows = [];
@@ -120,14 +121,18 @@ class ImportStager
      * @param  array<string, int>  $docIds
      * @return array<string, int> source id => import_quotations.id
      */
-    private function quotations(Import $import, ParsedProject $p, array $docIds): array
+    private function quotations(Import $import, ParsedProject $p, array $docIds, DuplicateQuotationMerger $merger): array
     {
         $now = now();
-        $rows = (function () use ($import, $p, $docIds, $now) {
+        $rows = (function () use ($import, $p, $docIds, $merger, $now) {
             foreach ($p->quotations as $q) {
+                if (! $merger->isStaged($q->sourceGuid)) {
+                    continue; // repeats a quotation of the kept document, which takes its codes
+                }
                 yield [
                     'import_id' => $import->id,
-                    'import_document_id' => $docIds[$q->documentRef],
+                    // A quotation of a duplicate document is staged on the document that is kept.
+                    'import_document_id' => $docIds[$merger->documentRefs[$q->sourceGuid]],
                     'source_ref' => $q->sourceRef,
                     'source_guid' => $q->sourceGuid,
                     'start_page' => $q->startPage,
@@ -155,14 +160,30 @@ class ImportStager
      * @param  array<string, int>  $codeIds
      * @param  array<string, int>  $quotationIds
      */
-    private function codings(ParsedProject $p, array $codeIds, array $quotationIds): void
+    private function codings(ParsedProject $p, array $codeIds, array $quotationIds, DuplicateQuotationMerger $merger): void
     {
-        $rows = (function () use ($p, $codeIds, $quotationIds) {
-            foreach ($p->codings as $c) {
-                yield ['import_code_id' => $codeIds[$c->codeId], 'import_quotation_id' => $quotationIds[$c->quotationId]];
+        $rows = (function () use ($p, $codeIds, $quotationIds, $merger) {
+            foreach ($this->mergedCodings($p, $merger) as [$codeId, $quotationId]) {
+                yield ['import_code_id' => $codeIds[$codeId], 'import_quotation_id' => $quotationIds[$quotationId]];
             }
         })();
         $this->insert('import_code_quotation', $rows);
+    }
+
+    /**
+     * The codings as they are staged: a coding of a repeated quotation becomes one of the quotation that is kept, once.
+     *
+     * @return list<array{0: string, 1: string}> code id and quotation id, as in the source
+     */
+    private function mergedCodings(ParsedProject $p, DuplicateQuotationMerger $merger): array
+    {
+        $pairs = [];
+        foreach ($p->codings as $c) {
+            $quotationId = $merger->survivors[$c->quotationId];
+            $pairs[$c->codeId."\0".$quotationId] = [$c->codeId, $quotationId];
+        }
+
+        return array_values($pairs);
     }
 
     /** Insert in batches limited by row count and size, so no statement gets near the server's packet limit. @param iterable<array<string, mixed>> $rows */

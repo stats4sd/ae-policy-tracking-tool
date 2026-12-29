@@ -46,7 +46,7 @@ class ImportBuilder
             $documents = $import->documents()->where('include', true)->whereNull('unsupported_reason')->orderBy('id')->get();
             $import->documents()->whereKey($documents->modelKeys())->update(['build_status' => 'pending', 'build_error' => null]);
 
-            // Quotations of documents that are not imported (left out, a duplicate, or without a readable PDF) have nothing to become.
+            // Quotations of documents that are not imported (left out, or without a readable PDF) have nothing to become.
             $import->quotations()->whereNotIn('import_document_id', $documents->modelKeys())
                 ->where('status', ImportQuotationStatus::Pending->value)
                 ->update(['status' => ImportQuotationStatus::Skipped->value, 'flags' => json_encode(['document_not_imported'])]);

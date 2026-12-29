@@ -69,8 +69,31 @@ it('stages a project and moves the import to awaiting mapping', function () {
         ->and($result->content_hash)->toMatch('/^[0-9a-f]{64}$/')
         ->and($import->documents()->count())->toBe(5)
         ->and($import->codes()->count())->toBe(4)
-        ->and($import->quotations()->count())->toBe(4)
+        ->and($import->quotations()->count())->toBe(3)
         ->and(DB::table('import_code_quotation')->count())->toBe(5);
+});
+
+it('stages the quotations of a duplicate document on the document that is kept', function () {
+    $project = AtlasiProjectBuilder::make()
+        ->document('Policy', ['Policy text here.'])
+        ->duplicateDocument('Policy_2009', 'Policy')
+        ->code('Action')
+        ->code('Score')
+        ->quotation('Policy', 1, 1, 1, 6, codes: ['Action'])
+        ->quotation('Policy_2009', 1, 1, 1, 6, codes: ['Action', 'Score'])   // repeats the one on the kept document
+        ->quotation('Policy_2009', 1, 1, 8, 11, codes: ['Score']);           // only on the duplicate
+
+    $import = app(ImportParseRunner::class)->run(newImport($project->write()));
+    $kept = $import->documents()->where('name', 'Policy')->firstOrFail();
+    $quotations = $import->quotations()->with('codes')->orderBy('start_index')->get();
+
+    expect($quotations)->toHaveCount(2)
+        ->and($quotations->pluck('import_document_id')->unique()->all())->toBe([$kept->id])
+        ->and($quotations[0]->codes->pluck('name')->all())->toEqualCanonicalizing(['Action', 'Score'])
+        ->and($quotations[1]->text)->toBe('text')
+        ->and($quotations[1]->codes->pluck('name')->all())->toBe(['Score'])
+        ->and($import->codes()->pluck('quotation_count', 'name')->all())->toEqual(['Action' => 1, 'Score' => 2])
+        ->and($import->report['quotations'])->toMatchArray(['coded' => 3, 'staged' => 2, 'moved_from_duplicates' => 1, 'merged_with_duplicates' => 1]);
 });
 
 it('writes documents with duplicates, groups, unsupported reasons and the include flag', function () {
@@ -137,7 +160,8 @@ it('writes a report with counts and everything that was left out', function () {
         ->and($r['quotations']['in_source'])->toBe(7)
         ->and($r['quotations']['coded'])->toBe(6)
         ->and($r['quotations']['uncoded'])->toBe(1)
-        ->and($r['quotations']['staged'])->toBe(4)
+        ->and($r['quotations']['staged'])->toBe(3)
+        ->and($r['quotations']['merged_with_duplicates'])->toBe(1)
         ->and($r['quotations']['unsupported_count'])->toBe(2)
         ->and(collect($r['quotations']['unsupported'])->pluck('reason')->implode('|'))->toContain('Broken')->toContain('outside page 1')
         ->and($r['quotations']['cross_page'])->toBe(1)
@@ -259,7 +283,7 @@ it('previews a project without writing to the database', function () {
 
     [$project, $report] = app(ImportParseRunner::class)->preview('atlasti', $file);
 
-    expect($project->documents)->toHaveCount(5)->and($report['quotations']['staged'])->toBe(4)
+    expect($project->documents)->toHaveCount(5)->and($report['quotations']['staged'])->toBe(3)
         ->and(Import::count())->toBe(0)->and(ImportDocument::count())->toBe(0)->and(ImportQuotation::count())->toBe(0);
 });
 
@@ -268,7 +292,7 @@ it('runs through the queued job', function () {
 
     ParseImportJob::dispatchSync($import);
 
-    expect($import->fresh()->status)->toBe(ImportStatus::AwaitingMapping)->and(ImportQuotation::count())->toBe(4);
+    expect($import->fresh()->status)->toBe(ImportStatus::AwaitingMapping)->and(ImportQuotation::count())->toBe(3);
 });
 
 it('keeps the previous staging rows when writing fails half way', function () {
