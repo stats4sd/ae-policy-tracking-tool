@@ -38,6 +38,11 @@ class UnsupportedSourceException extends RuntimeException
         ), self::VERSION);
     }
 
+    public static function nothingToImport(string $format, string $reason): self
+    {
+        return new self("There is nothing to import from this {$format} project: {$reason}");
+    }
+
     public static function damaged(string $format, string $reason): self
     {
         return new self("The {$format} file is damaged or has an unexpected structure: {$reason}");

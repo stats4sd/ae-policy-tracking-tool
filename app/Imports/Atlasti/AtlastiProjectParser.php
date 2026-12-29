@@ -26,8 +26,13 @@ class AtlastiProjectParser implements ProjectParser
 
     public const NS = 'http://www.atlasti.com/hu/desktop/ns2015';
 
-    /** Project file versions this adapter has been checked against. Add a version only after testing a sample. */
-    public const SUPPORTED_VERSIONS = ['26.0.102'];
+    /** Project file versions this adapter accepts. This is the file format version, not the version of the Atlas.ti app. */
+    public const SUPPORTED_VERSIONS = '26.x';
+
+    /** The only file version and app checked against a real project. Other 26.x files are parsed with a warning. */
+    public const VERIFIED_VERSION = '26.0.102';
+
+    public const VERIFIED_CREATOR = 'ATLAS.ti for Windows';
 
     public function format(): string
     {
@@ -41,7 +46,7 @@ class AtlastiProjectParser implements ProjectParser
             $dom = $this->loadXml($archive->read(ProjectArchive::PROJECT_ENTRY));
             $archive->close();
 
-            return in_array($dom->documentElement->getAttribute('version'), self::SUPPORTED_VERSIONS, true);
+            return $this->isSupportedVersion($dom->documentElement->getAttribute('version'));
         } catch (UnsupportedSourceException) {
             return false;
         }
@@ -91,11 +96,11 @@ class AtlastiProjectParser implements ProjectParser
         $dom = $this->loadXml($archive->read(ProjectArchive::PROJECT_ENTRY));
         $root = $dom->documentElement;
         $version = $root->getAttribute('version');
-        if (! in_array($version, self::SUPPORTED_VERSIONS, true)) {
-            throw UnsupportedSourceException::unsupportedVersion('Atlas.ti', $version === '' ? '(none)' : $version, self::SUPPORTED_VERSIONS);
+        if (! $this->isSupportedVersion($version)) {
+            throw UnsupportedSourceException::unsupportedVersion('Atlas.ti', $version === '' ? '(none)' : $version, [self::SUPPORTED_VERSIONS]);
         }
 
-        $warnings = [];
+        $warnings = $this->compatibilityWarnings($version, $root->getAttribute('creator'));
         $decoder = new CommentDecoder;
 
         $users = [];
@@ -289,6 +294,8 @@ class AtlastiProjectParser implements ProjectParser
             }
         }
 
+        $this->assertHasContent($version, count($codes), count($quotations), count($unsupported), $uncoded);
+
         // Coded quotations that sit outside any document (not expected): count them so nothing disappears silently.
         $known = count($seenQuotations) + $uncoded;
         $all = (new DOMXPath($dom))->query('//*[local-name()="quotation"]')->length;
@@ -337,6 +344,48 @@ class AtlastiProjectParser implements ProjectParser
                 'text_file_pages' => $plutPages,
             ],
         );
+    }
+
+    private function isSupportedVersion(string $version): bool
+    {
+        return preg_match('/^26\.\d+\.\d+$/D', $version) === 1;
+    }
+
+    /** @return array<int, string> */
+    private function compatibilityWarnings(string $version, string $creator): array
+    {
+        $warnings = [];
+
+        if ($version !== self::VERIFIED_VERSION) {
+            $warnings[] = "This project uses Atlas.ti file version {$version}. The import has only been tested with version ".self::VERIFIED_VERSION.'. Compare some imported quotations with Atlas.ti before relying on the results.';
+        }
+
+        if ($creator !== self::VERIFIED_CREATOR) {
+            $source = $creator === '' ? 'an unknown application' : "\"{$creator}\"";
+            $warnings[] = "This project was saved by {$source}. The import has only been tested with projects saved by ".self::VERIFIED_CREATOR.'. Compare some imported quotations with Atlas.ti before relying on the results.';
+        }
+
+        return $warnings;
+    }
+
+    /** A changed file format can look like an empty project, so an empty result stops the import. */
+    private function assertHasContent(string $version, int $codes, int $quotations, int $unsupported, int $uncoded): void
+    {
+        if ($codes > 0 && $quotations > 0) {
+            return;
+        }
+
+        $reason = match (true) {
+            $codes === 0 => 'no codes were found in the project.',
+            $unsupported > 0 => "none of its {$unsupported} coded quotation(s) could be read.",
+            default => "no coded quotations were found in the project ({$uncoded} quotation(s) without a code).",
+        };
+
+        if (version_compare($version, self::VERIFIED_VERSION, '>')) {
+            $reason .= " The project uses file version {$version}, which is newer than the tested version ".self::VERIFIED_VERSION.'. The file format may have changed. If the project does contain coded quotations, send the file to the development team.';
+        }
+
+        throw UnsupportedSourceException::nothingToImport('Atlas.ti', $reason);
     }
 
     /** @return array<string, array{content: string, ext: string, name: string, attachment: string|null}> keyed by medium guid, plus content types under '#types' */
