@@ -84,7 +84,6 @@ class PolicyDocumentAutoSearchForPriorityAction implements ShouldQueue
                         'end_offset' => $endOffset,
                         'extract' => $extractText,
                         'automatic' => true,
-                        'color' => 'lightblue',
                     ]);
 
                 $this->priorityAction->extracts()->syncWithoutDetaching([$extract->id]);

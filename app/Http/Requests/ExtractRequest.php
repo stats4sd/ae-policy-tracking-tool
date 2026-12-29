@@ -25,8 +25,7 @@ class ExtractRequest extends FormRequest
     }
 
     /**
-     * Reject a score for a priority action the extract is not linked to, an end that is not after the start on a
-     * single page, and an end page the document does not have.
+     * Reject an end that is not after the start on a single page, and an end page the document does not have.
      *
      * @return array<int, callable>
      */
@@ -34,15 +33,6 @@ class ExtractRequest extends FormRequest
     {
         return [
             function ($validator) {
-                $unknown = array_diff(
-                    array_keys($this->input('priority_action_scores') ?? []),
-                    $this->input('priority_actions') ?? [],
-                );
-
-                if ($unknown !== []) {
-                    $validator->errors()->add('priority_action_scores', 'A score must belong to one of the extract\'s priority actions.');
-                }
-
                 $page = $this->input('page_number');
                 $endPage = $this->input('end_page_number');
                 $start = $this->input('start_offset');
@@ -78,17 +68,28 @@ class ExtractRequest extends FormRequest
             'extract' => 'required|string',
             'start_offset' => 'required|integer|min:0',
             'end_offset' => 'required|integer|min:0',
-            'color' => 'required|string',
-            'priority_actions' => 'nullable|array',
-            // Only the priority actions of the document's own assessment.
-            'priority_actions.*' => [
-                'integer',
-                Rule::exists('priority_actions', 'id')->where('assessment_id', PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
-            ],
-            // [priority action id => score id]. A score must belong to one of the extract's priority actions.
-            'priority_action_scores' => 'nullable|array',
-            'priority_action_scores.*' => 'nullable|integer|exists:scores,id',
+            ...self::priorityActionRules(PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
             'verified' => 'boolean',
+        ];
+    }
+
+    /**
+     * Rules for the priority actions of an extract: a list of priority actions, each with its own score.
+     * Shared with the update request. Only the priority actions of the extract's own assessment are allowed.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function priorityActionRules(?int $assessmentId): array
+    {
+        return [
+            'priority_actions' => 'nullable|array',
+            'priority_actions.*.priority_action_id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('priority_actions', 'id')->where('assessment_id', $assessmentId),
+            ],
+            'priority_actions.*.score_id' => 'nullable|integer|exists:scores,id',
         ];
     }
 }
