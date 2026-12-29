@@ -21,7 +21,7 @@ class ImportRollback
 {
     /**
      * @throws AuthorizationException when the user is not an admin of the assessment or a platform admin
-     * @throws LogicException when the import was rolled back already
+     * @throws LogicException when the import was rolled back already, or a later import changed the priority actions
      */
     public function rollback(Import $import, User $by): RollbackResult
     {
@@ -34,6 +34,11 @@ class ImportRollback
             }
             if ($import->status === ImportStatus::RolledBack) {
                 throw new LogicException('This import was rolled back already.');
+            }
+
+            $newer = $this->newerImportThatChangedThePriorityActions($import);
+            if ($newer !== null) {
+                throw new LogicException("Import #{$newer->id} changed the priority actions after this one. Rolling this import back would overwrite them with the list from before both imports. Roll back import #{$newer->id} first.");
             }
 
             // First, so that a build job still waiting in the queue stops when it starts.
@@ -53,6 +58,24 @@ class ImportRollback
 
             return $result;
         });
+    }
+
+    /**
+     * Restoring this import's snapshot would undo what a later import did to the priority actions, and leave that
+     * import's extracts and codes pointing at actions that are gone or renamed. Only when both confirmed a mapping.
+     */
+    private function newerImportThatChangedThePriorityActions(Import $import): ?Import
+    {
+        if ($import->priority_action_snapshot === null) {
+            return null;
+        }
+
+        return Import::where('assessment_id', $import->assessment_id)
+            ->where('id', '>', $import->id)
+            ->where('status', '!=', ImportStatus::RolledBack->value)
+            ->whereNotNull('priority_action_snapshot')
+            ->orderBy('id')
+            ->first();
     }
 
     private function deleteExtracts(Import $import): int

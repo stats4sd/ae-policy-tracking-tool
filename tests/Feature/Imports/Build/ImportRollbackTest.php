@@ -186,6 +186,65 @@ describe('putting the priority actions back', function () {
     });
 });
 
+describe('rolling back an older import after a newer one', function () {
+    /** A second import of the same assessment whose mapping was confirmed after the first one's. */
+    function newerConfirmedImport(): Import
+    {
+        $newer = MappingFixtures::import([], test()->assessment);
+        MappingFixtures::code($newer, 'Added by the newer import', [
+            'target_type' => ImportCodeTarget::PriorityAction, 'match_status' => ImportMatchStatus::Matched,
+            'proposed_code' => '4.8', 'proposed_short_name' => 'Newer', 'proposed_name' => 'Newer action',
+        ]);
+        app(MappingConfirmer::class)->confirm($newer->fresh(), test()->s['admin']);
+
+        return $newer->fresh();
+    }
+
+    it('is refused while the newer import has changed the priority actions, and changes nothing', function () {
+        confirmChangingMapping();
+        $this->s['import']->update(['status' => ImportStatus::Completed]);
+        $newer = newerConfirmedImport();
+        $afterNewer = actionRows();
+
+        expect(fn () => rollBack())->toThrow(LogicException::class, "Roll back import #{$newer->id} first");
+
+        expect(actionRows())->toBe($afterNewer)
+            ->and($this->s['import']->fresh()->status)->toBe(ImportStatus::Completed);
+    });
+
+    it('is possible once the newer import is rolled back', function () {
+        $before = actionRows();
+        confirmChangingMapping();
+        $this->s['import']->update(['status' => ImportStatus::Completed]);
+        $newer = newerConfirmedImport();
+
+        app(ImportRollback::class)->rollback($newer, $this->s['admin']);
+        rollBack();
+
+        expect(actionRows())->toBe($before);
+    });
+
+    it('is possible when the newer import has not confirmed a mapping', function () {
+        confirmChangingMapping();
+        $this->s['import']->update(['status' => ImportStatus::Completed]);
+        MappingFixtures::import([], $this->assessment);
+
+        rollBack();
+
+        expect($this->s['import']->fresh()->status)->toBe(ImportStatus::RolledBack);
+    });
+
+    it('is possible when the older import never changed the priority actions', function () {
+        $this->s['import']->update(['status' => ImportStatus::Failed, 'mapping_confirmed_at' => null]);
+        $newer = newerConfirmedImport();
+        $afterNewer = actionRows();
+
+        rollBack();
+
+        expect(actionRows())->toBe($afterNewer)->and($newer->fresh()->status)->toBe(ImportStatus::AwaitingMapping);
+    });
+});
+
 describe('the commands', function () {
     it('builds with import:build --sync and rolls back with import:rollback --force', function () {
         BuildFixtures::quotation($this->s['document'], [$this->s['action']], 'The Government shall promote agroecological practices');
