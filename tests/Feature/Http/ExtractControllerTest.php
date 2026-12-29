@@ -370,7 +370,7 @@ describe('PUT /extracts/{extract} scores', function () {
             ])
             ->assertOk();
 
-        expect($extract->fresh()->priorityActionScores())->toEqual([$first->id => $new->id, $second->id => $low->id]);
+        expect($extract->fresh()->priorityActions->pluck('pivot.score_id', 'id')->all())->toEqual([$first->id => $new->id, $second->id => $low->id]);
     });
 
     it('clears the score of a priority action when score_id is null', function () {
@@ -386,7 +386,7 @@ describe('PUT /extracts/{extract} scores', function () {
             ->assertOk()
             ->assertJsonPath('priority_actions.0.score_id', null);
 
-        expect($extract->fresh()->priorityActionScores())->toBe([$action->id => null]);
+        expect($extract->fresh()->priorityActions->pluck('pivot.score_id', 'id')->all())->toBe([$action->id => null]);
     });
 
     it('drops a priority action and its score when it is left out', function () {
@@ -404,7 +404,7 @@ describe('PUT /extracts/{extract} scores', function () {
             ])
             ->assertOk();
 
-        expect($extract->fresh()->priorityActionScores())->toEqual([$first->id => $score->id]);
+        expect($extract->fresh()->priorityActions->pluck('pivot.score_id', 'id')->all())->toEqual([$first->id => $score->id]);
     });
 
     it('keeps priority actions and scores when the request does not include them', function () {
@@ -417,7 +417,7 @@ describe('PUT /extracts/{extract} scores', function () {
             ->putJson("/extracts/{$extract->id}", ['verified' => true])
             ->assertOk();
 
-        expect($extract->fresh()->priorityActionScores())->toEqual([$action->id => $score->id]);
+        expect($extract->fresh()->priorityActions->pluck('pivot.score_id', 'id')->all())->toEqual([$action->id => $score->id]);
     });
 
     it('does not accept a priority action twice', function () {

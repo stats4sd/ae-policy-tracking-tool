@@ -12,14 +12,6 @@ use Illuminate\Support\Arr;
 class ExtractController extends Controller
 {
     /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        //
-    }
-
-    /**
      * Store a newly created resource in storage.
      */
     public function store(ExtractRequest $request): JsonResponse
@@ -31,14 +23,6 @@ class ExtractController extends Controller
         $extract->syncPriorityActions($validated['priority_actions'] ?? []);
 
         return response()->json(new ExtractResource($extract), 201);
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Extract $extract)
-    {
-        //
     }
 
     /**

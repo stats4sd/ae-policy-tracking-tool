@@ -56,17 +56,6 @@ class Extract extends Model
     }
 
     /**
-     * Extracts that cover page N: they start on it, end on it, or run across it.
-     *
-     * @param  Builder<static>  $query
-     */
-    public function scopeOverlappingPage(Builder $query, int $page): void
-    {
-        $query->where('extracts.page_number', '<=', $page)
-            ->whereRaw('COALESCE(extracts.end_page_number, extracts.page_number) >= ?', [$page]);
-    }
-
-    /**
      * The page the extract ends on. Extracts that do not cross a page have no `end_page_number`.
      * Old extracts from before pages existed have no page at all: then there is no end page either.
      */
@@ -103,12 +92,6 @@ class Extract extends Model
         return (bool) $this->policyDocument?->isAccessibleBy($user);
     }
 
-    /** The staged quotation this extract was built from, when it was imported. @return BelongsTo<ImportQuotation, $this> */
-    public function importQuotation(): BelongsTo
-    {
-        return $this->belongsTo(ImportQuotation::class);
-    }
-
     /** @return BelongsTo<PolicyDocument, $this> */
     public function policyDocument(): BelongsTo
     {
@@ -125,18 +108,6 @@ class Extract extends Model
         return $this->belongsToMany(PriorityAction::class)
             ->using(ExtractPriorityAction::class)
             ->withPivot('id', 'score_id');
-    }
-
-    /**
-     * Score for each priority action: [priority action id => score id or null].
-     *
-     * @return array<int, int|null>
-     */
-    public function priorityActionScores(): array
-    {
-        return $this->priorityActions
-            ->mapWithKeys(fn (PriorityAction $action) => [$action->id => $action->pivot->score_id])
-            ->all();
     }
 
     /**

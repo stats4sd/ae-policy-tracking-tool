@@ -70,22 +70,6 @@ class PriorityAction extends Model
         return $this->belongsTo(Assessment::class);
     }
 
-    /** @return BelongsTo<DefaultPriorityAction, $this> */
-    public function defaultPriorityAction(): BelongsTo
-    {
-        return $this->belongsTo(DefaultPriorityAction::class);
-    }
-
-    /**
-     * The import that created this priority action, if one did.
-     *
-     * @return BelongsTo<Import, $this>
-     */
-    public function import(): BelongsTo
-    {
-        return $this->belongsTo(Import::class);
-    }
-
     public function recommendation(): BelongsTo
     {
         return $this->belongsTo(Recommendation::class);

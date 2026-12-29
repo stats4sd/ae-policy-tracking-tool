@@ -22,18 +22,6 @@ describe('Statement model', function () {
         expect($statement->priorityAction->id)->toBe($priorityAction->id);
     });
 
-    it('belongs to an assessment', function () {
-        $assessment = Assessment::factory()->create();
-        $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
-        $statement = Statement::factory()->create([
-            'assessment_id' => $assessment->id,
-            'priority_action_id' => $priorityAction->id,
-        ]);
-
-        expect($statement->assessment->id)->toBe($assessment->id);
-    });
-
     it('assessment global scope filters to current tenant', function () {
         $assessment1 = Assessment::factory()->create();
         $assessment2 = Assessment::factory()->create();

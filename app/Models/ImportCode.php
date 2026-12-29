@@ -7,7 +7,6 @@ use App\Enums\ImportMatchStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -43,18 +42,6 @@ class ImportCode extends Model
         ];
     }
 
-    /** @return BelongsTo<Import, $this> */
-    public function import(): BelongsTo
-    {
-        return $this->belongsTo(Import::class);
-    }
-
-    /** @return BelongsToMany<ImportQuotation, $this> */
-    public function quotations(): BelongsToMany
-    {
-        return $this->belongsToMany(ImportQuotation::class, 'import_code_quotation');
-    }
-
     /** @return BelongsTo<DefaultPriorityAction, $this> */
     public function defaultPriorityAction(): BelongsTo
     {
@@ -67,21 +54,9 @@ class ImportCode extends Model
         return $this->belongsTo(ImportCode::class, 'merge_into_import_code_id');
     }
 
-    /** @return BelongsTo<PriorityAction, $this> */
-    public function priorityAction(): BelongsTo
-    {
-        return $this->belongsTo(PriorityAction::class);
-    }
-
     /** @return BelongsTo<Score, $this> */
     public function score(): BelongsTo
     {
         return $this->belongsTo(Score::class);
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function confirmedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'confirmed_by_id');
     }
 }

@@ -46,12 +46,6 @@ class PolicyDocument extends Model implements HasMedia
         return $this->hasManyDeep(Statement::class, [Extract::class, 'extract_statement']);
     }
 
-    /** The import that created this document, if any. @return BelongsTo<Import, $this> */
-    public function import(): BelongsTo
-    {
-        return $this->belongsTo(Import::class);
-    }
-
     /** @return BelongsTo<DocumentType, $this> */
     public function documentType(): BelongsTo
     {

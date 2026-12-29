@@ -40,12 +40,6 @@ class ImportDocument extends Model
         return $this->unsupported_reason === null;
     }
 
-    /** @return BelongsTo<Import, $this> */
-    public function import(): BelongsTo
-    {
-        return $this->belongsTo(Import::class);
-    }
-
     /** @return HasMany<ImportDocumentPage, $this> */
     public function pages(): HasMany
     {

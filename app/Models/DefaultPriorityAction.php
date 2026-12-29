@@ -35,10 +35,4 @@ class DefaultPriorityAction extends Model
     {
         return $this->hasMany(DefaultSearchTerm::class);
     }
-
-    /** @return HasMany<PriorityAction, $this> */
-    public function priorityActions(): HasMany
-    {
-        return $this->hasMany(PriorityAction::class);
-    }
 }

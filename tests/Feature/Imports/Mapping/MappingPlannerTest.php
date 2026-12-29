@@ -46,7 +46,7 @@ it('has no problem for a mapped import, and names what it would do', function ()
 
     expect($plan->problems)->toBe([])->and($plan->canConfirm())->toBeTrue()
         ->and($plan->actions)->toHaveCount(1)
-        ->and($plan->actions[0]->existing->defaultPriorityAction->code)->toBe('2.3')
+        ->and($plan->actions[0]->existing->default_priority_action_id)->toBe(DefaultPriorityAction::where('code', '2.3')->value('id'))
         ->and($plan->actions[0]->proposedCode)->toBe('2.3')
         // The other 21 actions of the assessment are not used by any code.
         ->and($plan->removals)->toHaveCount(21);
