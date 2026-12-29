@@ -84,15 +84,15 @@
                         </h5>
                         <a
                             href="#"
-                            @click="showTypeScoreSidebar = !showTypeScoreSidebar"
+                            @click="showScoreSidebar = !showScoreSidebar"
                             class="text-sm hover:underline cursor-pointer"
                         >
-                            {{ showTypeScoreSidebar ? "Hide" : "Show" }}
+                            {{ showScoreSidebar ? "Hide" : "Show" }}
                         </a>
                     </div>
                     <div
                         class="flex flex-col justify-start bg-white items-center"
-                        :class="showTypeScoreSidebar ? '' : 'hidden'"
+                        :class="showScoreSidebar ? '' : 'hidden'"
                     >
                         <div
                             class="w-full cursor-pointer mt-2 p-4 hover:bg-[#e8e8e9] bg-gray-50"
@@ -106,14 +106,14 @@
                                             type="checkbox"
                                             label=""
                                             :options="
-                                                types?.map(
-                                                    (type) => ({
-                                                        label: type.label,
-                                                        value: type.id,
+                                                scores?.map(
+                                                    (score) => ({
+                                                        label: score.label,
+                                                        value: score.id,
                                                     }),
                                                 ) ?? []
                                             "
-                                            v-model="selectedTypeScore"
+                                            v-model="selectedScores"
                                         />
                                     </FormKit>
                                 </small>
@@ -125,7 +125,7 @@
                 <!-- Collapsible Extracts Card -->
                 <ExtractsSidebar
                     :extracts="filteredExtracts"
-                    :scores="types ?? []"
+                    :scores="scores ?? []"
                     :priority-action-codes="priorityActionCodes"
                     v-model:currentExtractId="currentExtractId"
                     @edit-extract="editExtract"
@@ -323,7 +323,7 @@
                 >
                     Choose a priority action above to give it a score.
                 </p>
-                <p v-else-if="!types" class="text-sm text-gray-500">
+                <p v-else-if="!scores" class="text-sm text-gray-500">
                     Loading scores…
                 </p>
                 <template v-else>
@@ -341,12 +341,12 @@
                         >
                             <option :value="null">— No score assigned —</option>
                             <option
-                                v-for="type in types"
-                                :key="type.id"
-                                :value="type.id"
-                                :title="type.description ?? ''"
+                                v-for="score in scores"
+                                :key="score.id"
+                                :value="score.id"
+                                :title="score.description ?? ''"
                             >
-                                {{ type.label }}
+                                {{ score.label }}
                             </option>
                         </select>
                     </div>
@@ -434,7 +434,7 @@ const loadDocumentPages = async (id: number): Promise<void> => {
 onMounted(async (): Promise<void> => {
     await loadDocumentPages(documentId.value);
     await loadRecommendations(documentId.value);
-    await loadTypes();
+    await loadScores();
 
     updateFilteredExtracts();
     renderContent();
@@ -513,8 +513,8 @@ const priorityActionCodes = computed<Record<number, string>>(() => {
     return codes;
 });
 
-const showTypeScoreSidebar = ref<boolean>(false);
-const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches the score_id of Extract.priority_actions)
+const showScoreSidebar = ref<boolean>(false);
+const selectedScores = ref<number[]>([]); // holds score record IDs (matches the score_id of Extract.priority_actions)
 
 // filter extracts by priority action
 const filteredExtracts = ref<Extract[]>([]);
@@ -536,11 +536,11 @@ const updateFilteredExtracts = () => {
                     selectedPriorityActions.value.includes(link.priority_action_id),
             )
             .map((link) => link.score_id);
-        const matchesTypeScore =
-            selectedTypeScore.value.length === 0 ||
-            scoreIds.some((id) => id != null && selectedTypeScore.value.includes(id));
+        const matchesScore =
+            selectedScores.value.length === 0 ||
+            scoreIds.some((id) => id != null && selectedScores.value.includes(id));
 
-        return matchesPriorityAction && matchesTypeScore;
+        return matchesPriorityAction && matchesScore;
     });
 };
 
@@ -776,7 +776,7 @@ watch(
 );
 
 watch(
-    [extracts, selectedPriorityActions, selectedTypeScore],
+    [extracts, selectedPriorityActions, selectedScores],
     () => {
         updateFilteredExtracts();
         renderContent();
@@ -808,17 +808,17 @@ interface Score {
     label: string;
 }
 
-const types = ref<UnwrapRef<Score[]> | null>(null);
+const scores = ref<UnwrapRef<Score[]> | null>(null);
 
-const loadTypes = async (): Promise<void> => {
+const loadScores = async (): Promise<void> => {
     try {
-        const response = await fetch(`/types`);
+        const response = await fetch(`/scores`);
         if (!response.ok) {
             throw new Error("Network response was not ok");
         }
-        types.value = await response.json();
+        scores.value = await response.json();
     } catch (error) {
-        console.error("Error loading types:", error);
+        console.error("Error loading scores:", error);
     }
 };
 </script>

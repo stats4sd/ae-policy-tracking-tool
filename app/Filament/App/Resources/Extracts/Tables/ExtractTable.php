@@ -55,7 +55,7 @@ class ExtractTable
                     // macro setup in DefStudio\FilamentColumnLengthLimiter package
                     ->limitWithTooltip()
                     ->description(fn (Extract $record): HtmlString => new HtmlString('<span class="text-xs"> From document: <b>'.$record->policyDocument->name.' (page '.$record->page_range.' of '.$record->policyDocument->pages->count().' )</b></span>' ?? 'No Document'))
-                    ->label('Highlighted Extract')
+                    ->label('Extract')
                     ->extraHeaderAttributes(['style' => 'min-width: 300px; width: 50vw;'])
                     ->extraAttributes(['style' => 'min-width: 300px; width: 50vw;']),
                 TextColumn::make('priorityActions.code')
@@ -206,7 +206,7 @@ class ExtractTable
                     ->schema(function (ListExtracts $livewire) {
                         return [
                             Shout::make('info')
-                                ->content('Link the selected extracts to a theme for Priority Action: '.$livewire->currentPriorityAction()?->code.'. This will help organise highlights and summary statements under relevant themes for reporting.')
+                                ->content('Link the selected extracts to a theme for Priority Action: '.$livewire->currentPriorityAction()?->code.'. This will help organise extracts and summary statements under relevant themes for reporting.')
                                 ->icon('heroicon-o-information-circle'),
                             Select::make('theme_id')
                                 ->label('Select Theme to Assign')

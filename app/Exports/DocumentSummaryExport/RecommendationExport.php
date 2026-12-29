@@ -27,7 +27,7 @@ class RecommendationExport implements FromCollection, ShouldAutoSize, WithHeadin
 
     public function collection(): Collection
     {
-        // get list of each Priority Action x Type
+        // get list of each Priority Action x Score
         $scores = Score::all();
         $documents = $this->assessment->policyDocuments;
 

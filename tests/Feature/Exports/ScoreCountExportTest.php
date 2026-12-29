@@ -52,8 +52,8 @@ it('counts an extract under each score at recommendation level', function () {
 it('lists the score of the priority action on each extract row', function () {
     $rows = (new ExtractByRecommendationSheet($this->assessment, $this->recommendation))->collection();
 
-    $typeFor = fn (PriorityAction $action) => $rows->first(fn ($row) => $row['priority_action']->id === $action->id)['type']->name;
+    $scoreFor = fn (PriorityAction $action) => $rows->first(fn ($row) => $row['priority_action']->id === $action->id)['score']->name;
 
-    expect($typeFor($this->first))->toBe('High')
-        ->and($typeFor($this->second))->toBe('Low');
+    expect($scoreFor($this->first))->toBe('High')
+        ->and($scoreFor($this->second))->toBe('Low');
 });
