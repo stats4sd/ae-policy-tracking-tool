@@ -14,9 +14,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class ExtractResource extends JsonResource
 {
-    /** Relations the resource reads. Load them before building it. */
-    public const RELATIONS = ['priorityActions.recommendation', 'searchTerms', 'score', 'policyDocument'];
-
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -31,7 +28,7 @@ class ExtractResource extends JsonResource
             'extract' => $this->extract,
             'start_offset' => $this->start_offset,
             'end_offset' => $this->end_offset,
-            'color' => $this->color,
+            'verified_colour' => $this->verified_colour,
             'automatic' => $this->automatic,
             'verified' => $this->verified,
             'search_terms' => $terms
