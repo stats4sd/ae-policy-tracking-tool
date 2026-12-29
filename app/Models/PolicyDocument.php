@@ -10,14 +10,15 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
+use Staudenmeir\EloquentHasManyDeep\HasManyDeep;
+use Staudenmeir\EloquentHasManyDeep\HasRelationships;
 
 class PolicyDocument extends Model implements HasMedia
 {
-    use HasFactory, InteractsWithMedia;
+    use HasFactory, HasRelationships, InteractsWithMedia;
 
     protected $table = 'policy_documents';
 
@@ -34,10 +35,15 @@ class PolicyDocument extends Model implements HasMedia
         return $this->belongsTo(Assessment::class);
     }
 
-    /** @return BelongsToMany<Statement, $this> */
-    public function statements(): BelongsToMany
+    /**
+     * The summary statements that use an extract of this document. A statement that uses several of its extracts
+     * comes back once per extract, so count with distinct.
+     *
+     * @return HasManyDeep<Statement, $this>
+     */
+    public function statements(): HasManyDeep
     {
-        return $this->belongsToMany(Statement::class);
+        return $this->hasManyDeep(Statement::class, [Extract::class, 'extract_statement']);
     }
 
     /** The import that created this document, if any. @return BelongsTo<Import, $this> */

@@ -4,6 +4,7 @@ namespace App\Exports\DocumentSummaryExport;
 
 use App\Exports\ExportStyles;
 use App\Models\Assessment;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -18,7 +19,7 @@ class DocumentSummaryList implements FromCollection, WithHeadings, WithMapping, 
     public function __construct(public Assessment $assessment) {}
 
     /**
-     * @return \Illuminate\Support\Collection
+     * @return Collection
      */
     public function collection()
     {
@@ -45,7 +46,7 @@ class DocumentSummaryList implements FromCollection, WithHeadings, WithMapping, 
             $row->year_string,
             $row->comments,
             $row->extracts()->count(),
-            $row->statements()->count(),
+            $row->statements()->distinct()->count('statements.id'),
         ];
     }
 

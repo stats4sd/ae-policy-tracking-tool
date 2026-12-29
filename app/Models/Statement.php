@@ -26,19 +26,16 @@ class Statement extends Model
         });
     }
 
-    /** @return Attribute<Collection<PolicyDocument>, never> */
+    /** The documents this statement draws on, through its extracts. @return Attribute<Collection<PolicyDocument>, never> */
     public function linkedPolicyDocuments(): Attribute
     {
         return Attribute::make(
             get: function () {
-                $directLinks = $this->policyDocuments;
-                $extractLinks = PolicyDocument::whereHas('extracts', function ($query) {
+                return PolicyDocument::whereHas('extracts', function ($query) {
                     $query->whereHas('statements', function ($query) {
                         $query->where('statements.id', $this->id);
                     });
                 })->get();
-
-                return $directLinks->merge($extractLinks)->unique('id');
             },
         );
     }
@@ -51,17 +48,6 @@ class Statement extends Model
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(Assessment::class);
-    }
-
-    public function aePrinciples(): BelongsToMany
-    {
-        return $this->belongsToMany(AePrinciple::class);
-    }
-
-    /* @return BelongsToMany<PolicyDocument, $this> */
-    public function policyDocuments(): BelongsToMany
-    {
-        return $this->belongsToMany(PolicyDocument::class);
     }
 
     /** @return BelongsToMany<Extract, $this> */

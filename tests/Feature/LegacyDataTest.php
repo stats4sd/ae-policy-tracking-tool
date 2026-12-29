@@ -6,6 +6,7 @@ use App\Exports\ExtractByRecommendationExport;
 use App\Filament\App\Resources\Extracts\Pages\ListExtracts;
 use App\Models\Assessment;
 use App\Models\Extract;
+use App\Models\Language;
 use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
 use App\Models\Recommendation;
@@ -67,7 +68,7 @@ describe('Extract without a page number', function () {
 describe('Policy document without a language', function () {
 
     it('still returns its extracts and their search terms', function () {
-        $this->assessment->update(['language_id' => 'en']);
+        $this->assessment->update(['language_id' => Language::factory()->create(['id' => 'en'])->id]);
         $this->term->setTranslations('phrase', ['en' => 'farmer', 'fr' => 'agriculteur'])->save();
 
         $response = $this->getJson("/policy-documents/{$this->document->id}/extracts")->assertOk();
