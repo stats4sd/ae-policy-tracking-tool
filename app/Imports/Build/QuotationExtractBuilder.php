@@ -111,7 +111,6 @@ class QuotationExtractBuilder
                 'start_offset' => $anchor['anchor_start_offset'] ?? 0,
                 'end_offset' => $anchor['anchor_end_offset'] ?? 0,
                 'extract' => $quotation->text,
-                'color' => 'lightblue',
                 'automatic' => false,
                 'verified' => true,
                 'import_quotation_id' => $quotation->id,
