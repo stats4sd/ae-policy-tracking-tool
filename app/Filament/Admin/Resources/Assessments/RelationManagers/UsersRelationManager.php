@@ -9,7 +9,6 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -32,9 +31,6 @@ class UsersRelationManager extends RelationManager
                 IconColumn::make('pivot.is_admin')
                     ->label('Assessment admin')
                     ->boolean(),
-            ])
-            ->filters([
-                //
             ])
             ->headerActions([
                 Action::make('invite users')
@@ -75,7 +71,6 @@ class UsersRelationManager extends RelationManager
                             ->title($makeAdmin ? "{$record->name} is now an assessment admin." : "{$record->name} is no longer an assessment admin.")
                             ->send();
                     }),
-                EditAction::make(),
                 DeleteAction::make(),
             ])
             ->toolbarActions([
