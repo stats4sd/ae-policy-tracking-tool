@@ -24,12 +24,12 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * The imports of the current assessment (spec 6.3): the list, and from there the screen where a person checks and
- * confirms how the codes and documents of a source project map to the assessment. Only for assessment admins and
- * platform admins.
+ * confirms how the codes and documents of a source project map to the assessment. Every member of the assessment sees
+ * the imports and can work through the review queue. Everything else is for assessment admins and platform admins.
  */
 class ImportResource extends Resource
 {
-    /** In the sidebar of "0. Setup", as its last item. Only assessment admins and platform admins can see it. */
+    /** In the sidebar of "0. Setup", as its last item. */
     protected static ?string $cluster = SetupCluster::class;
 
     protected static ?int $navigationSort = 10;
@@ -42,7 +42,7 @@ class ImportResource extends Resource
 
     protected static ?string $navigationLabel = 'Imports';
 
-    /** Whether the signed-in user may see and change the imports of the current assessment. */
+    /** Whether the signed-in user may upload, map, build, complete and roll back the imports of the current assessment. */
     public static function userCanManage(): bool
     {
         $assessment = Filament::getTenant();
@@ -50,14 +50,22 @@ class ImportResource extends Resource
         return $assessment instanceof Assessment && (auth()->user()?->isAssessmentAdmin($assessment) ?? false);
     }
 
+    /** Whether the signed-in user may see the imports of the current assessment and review their quotations: any member (spec 10). */
+    public static function userCanReview(): bool
+    {
+        $assessment = Filament::getTenant();
+
+        return $assessment instanceof Assessment && (auth()->user()?->canAccessTenant($assessment) ?? false);
+    }
+
     public static function canViewAny(): bool
     {
-        return self::userCanManage();
+        return self::userCanReview();
     }
 
     public static function canView(Model $record): bool
     {
-        return self::userCanManage();
+        return self::userCanReview();
     }
 
     public static function canCreate(): bool
@@ -96,7 +104,7 @@ class ImportResource extends Resource
             ->recordActions([
                 ViewAction::make()
                     ->label(fn (Import $record): string => $record->status === ImportStatus::AwaitingMapping && ! $record->isMappingConfirmed() ? 'Check the mapping' : 'View')
-                    ->authorize(fn (): bool => self::userCanManage()),
+                    ->authorize(fn (): bool => self::userCanReview()),
             ])
             ->emptyStateHeading('No imports yet')
             ->emptyStateDescription('An import brings the coding of a project file into this assessment.');

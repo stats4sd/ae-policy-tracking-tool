@@ -32,7 +32,8 @@ use LogicException;
 
 /**
  * The review queue (spec 8): the quotations that need a person. Those without an extract wait for the priority
- * actions and scores to be paired, or for a skip. Those with an extract wait for a look at the highlight.
+ * actions and scores to be paired, or for a skip. Those with an extract wait for a look at the highlight. Open to every
+ * member of the assessment.
  */
 class ReviewQueueRelationManager extends RelationManager
 {
@@ -49,7 +50,7 @@ class ReviewQueueRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return $pageClass === ViewImport::class
-            && ImportResource::userCanManage()
+            && ImportResource::userCanReview()
             && $ownerRecord instanceof Import
             // Filament checks this on every request of a table that is already on the page and answers 403 when it turns
             // false. So the queue is hidden only in the statuses that come before the build, which an import never goes back to.
@@ -75,7 +76,7 @@ class ReviewQueueRelationManager extends RelationManager
 
     private function canReview(): bool
     {
-        return ImportResource::userCanManage() && $this->import()->status === ImportStatus::AwaitingReview;
+        return ImportResource::userCanReview() && $this->import()->status === ImportStatus::AwaitingReview;
     }
 
     /** @param  callable(ImportReviewer): void  $do */

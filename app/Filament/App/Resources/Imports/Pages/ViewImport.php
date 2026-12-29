@@ -83,7 +83,8 @@ class ViewImport extends ViewRecord
                 TextEntry::make('next')
                     ->label('Next step')
                     ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingReview)
-                    ->state('The build is finished. Go through the Review queue: pair the quotations that have no extract yet, and check the highlights. Then press "Complete import".'),
+                    ->state(fn (): string => 'The build is finished. Go through the Review queue: pair the quotations that have no extract yet, and check the highlights. '
+                        .(ImportResource::userCanManage() ? 'Then press "Complete import".' : 'An admin of the assessment then completes the import.')),
                 View::make('filament.imports.watch-progress')->visible(fn (): bool => $this->isWorking()),
                 TextEntry::make('summary')
                     ->label('Codes')
@@ -100,7 +101,7 @@ class ViewImport extends ViewRecord
                     ->visible(fn (): bool => ! $this->isReading() && $this->record->status !== ImportStatus::Failed)
                     ->state(fn (): string => $this->record->isMappingConfirmed()
                         ? 'Confirmed on '.$this->record->mapping_confirmed_at->format('j M Y H:i').'.'
-                        : 'Not confirmed yet. Check the amber and red rows, then confirm.'),
+                        : (ImportResource::userCanManage() ? 'Not confirmed yet. Check the amber and red rows, then confirm.' : 'Not confirmed yet. An admin of the assessment checks and confirms it.')),
                 TextEntry::make('build')
                     ->label('Build')
                     ->visible(fn (): bool => in_array($this->record->status, [ImportStatus::Building, ImportStatus::AwaitingReview, ImportStatus::Completed, ImportStatus::Failed], true))
@@ -125,14 +126,14 @@ class ViewImport extends ViewRecord
                 ]),
             Section::make('Problems')
                 ->description('These stop the confirmation. Fix every one of them.')
-                ->visible(fn (): bool => $this->record->isMappingEditable() && ! $this->plan()->canConfirm())
+                ->visible(fn (): bool => ImportResource::userCanManage() && $this->record->isMappingEditable() && ! $this->plan()->canConfirm())
                 ->schema([
                     TextEntry::make('problems')->hiddenLabel()->bulleted()->color('danger')
                         ->state(fn (): array => $this->plan()->problemMessages()),
                 ]),
             Section::make('Notices')
                 ->description('These do not stop the confirmation. Read them first.')
-                ->visible(fn (): bool => $this->record->isMappingEditable() && $this->plan()->notices !== [])
+                ->visible(fn (): bool => ImportResource::userCanManage() && $this->record->isMappingEditable() && $this->plan()->notices !== [])
                 ->collapsed()
                 ->schema([
                     TextEntry::make('notices')->hiddenLabel()->bulleted()

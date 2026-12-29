@@ -22,6 +22,8 @@ use LogicException;
  * is created from the anchor kept in staging, or the quotation is skipped. A quotation with only anchor flags already
  * has its extract: the person accepts it, or removes the extract. Quotations are never changed silently, and the flags
  * stay on the row as a record of what was looked at.
+ *
+ * Any member of the assessment can review. Completing the import is for its admins and platform admins.
  */
 class ImportReviewer
 {
@@ -188,8 +190,8 @@ class ImportReviewer
 
     private function authorize(Import $import, User $by): void
     {
-        if (! $by->isAssessmentAdmin($import->assessment)) {
-            throw new AuthorizationException('Only the assessment\'s admins and platform admins can review an import.');
+        if (! $by->canAccessTenant($import->assessment)) {
+            throw new AuthorizationException('Only members of the assessment can review an import.');
         }
     }
 }

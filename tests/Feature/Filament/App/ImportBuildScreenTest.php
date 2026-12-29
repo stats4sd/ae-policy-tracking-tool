@@ -85,6 +85,17 @@ it('does not show the build and roll back actions to a member who is not an admi
     $this->import->assessment->members()->attach($member->id);
     $this->actingAs($member);
 
+    livewire(ViewImport::class, ['record' => $this->import->id])
+        ->assertSuccessful()
+        ->assertActionHidden('startBuild')
+        ->assertActionHidden('rollBack')
+        ->assertActionHidden('confirmMapping')
+        ->assertActionHidden('proposeAgain');
+});
+
+it('does not show the import page to someone who is not a member of the assessment', function () {
+    $this->actingAs(User::factory()->create());
+
     livewire(ViewImport::class, ['record' => $this->import->id])->assertForbidden();
 });
 

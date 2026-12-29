@@ -140,14 +140,30 @@ it('rolls back an extract that was created in the review', function () {
     expect(Extract::count())->toBe(0);
 });
 
-it('is only for assessment admins', function () {
-    $member = User::factory()->create();
+it('is not for someone who is not a member of the assessment', function () {
+    $stranger = User::factory()->create();
     $actionId = $this->import->assessment->priorityActions()->orderBy('id')->first()->id;
 
-    expect(fn () => $this->reviewer->resolve($this->blocked->fresh(), [$actionId => null], $member))->toThrow(AuthorizationException::class)
-        ->and(fn () => $this->reviewer->skip($this->blocked->fresh(), $member))->toThrow(AuthorizationException::class)
-        ->and(fn () => $this->reviewer->acceptAll($this->import->fresh(), $member))->toThrow(AuthorizationException::class)
-        ->and(fn () => $this->reviewer->complete($this->import->fresh(), $member))->toThrow(AuthorizationException::class);
+    expect(fn () => $this->reviewer->resolve($this->blocked->fresh(), [$actionId => null], $stranger))->toThrow(AuthorizationException::class)
+        ->and(fn () => $this->reviewer->skip($this->blocked->fresh(), $stranger))->toThrow(AuthorizationException::class)
+        ->and(fn () => $this->reviewer->accept($this->weak->fresh(), $stranger))->toThrow(AuthorizationException::class)
+        ->and(fn () => $this->reviewer->acceptAll($this->import->fresh(), $stranger))->toThrow(AuthorizationException::class)
+        ->and(fn () => $this->reviewer->complete($this->import->fresh(), $stranger))->toThrow(AuthorizationException::class)
+        ->and(Extract::count())->toBe(2);
+});
+
+it('lets a member who is not an admin review, but not complete the import', function () {
+    $member = User::factory()->create();
+    $this->import->assessment->members()->attach($member->id);
+    $actionId = $this->import->assessment->priorityActions()->orderBy('id')->first()->id;
+
+    $this->reviewer->resolve($this->blocked->fresh(), [$actionId => null], $member);
+    $this->reviewer->acceptAll($this->import->fresh(), $member);
+
+    expect($this->blocked->fresh()->extract_id)->not->toBeNull()
+        ->and($this->import->quotations()->where('status', 'needs_review')->count())->toBe(0)
+        ->and(fn () => $this->reviewer->complete($this->import->fresh(), $member))->toThrow(AuthorizationException::class)
+        ->and($this->import->fresh()->status)->toBe(ImportStatus::AwaitingReview);
 });
 
 it('refuses review work when the import is not waiting for review', function () {

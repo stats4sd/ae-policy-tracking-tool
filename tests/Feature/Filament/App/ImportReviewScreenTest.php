@@ -73,10 +73,41 @@ it('completes the import from the page once nothing needs a decision', function 
     expect($this->import->fresh()->status)->toBe(ImportStatus::Completed);
 });
 
-it('is hidden from someone who is not an assessment admin', function () {
+it('is hidden from someone who is not a member of the assessment', function () {
     $this->actingAs(User::factory()->create());
 
     expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeFalse();
+});
+
+it('lets a member who is not an admin work through the queue', function () {
+    $member = User::factory()->create();
+    $this->import->assessment->members()->attach($member->id);
+    $this->actingAs($member);
+    $action = $this->import->assessment->priorityActions()->orderBy('id')->first();
+
+    expect(ReviewQueueRelationManager::canViewForRecord($this->import->fresh(), ViewImport::class))->toBeTrue();
+    queue()->assertCanSeeTableRecords([$this->blocked, $this->open])
+        ->callTableAction('resolve', $this->blocked, ['pairs' => [['priority_action_id' => $action->id, 'score_id' => null]]])
+        ->assertNotified('The extract was created');
+    queue()->callTableAction('accept', $this->open)->assertNotified('Accepted');
+
+    expect($this->blocked->fresh()->extract_id)->not->toBeNull()
+        ->and($this->open->fresh()->status)->toBe(ImportQuotationStatus::Resolved);
+});
+
+it('shows the import page to a member who is not an admin, without the actions that are for admins', function () {
+    $member = User::factory()->create();
+    $this->import->assessment->members()->attach($member->id);
+    $this->actingAs($member);
+
+    livewire(ListImports::class)->assertSuccessful()->assertCanSeeTableRecords([$this->import])->assertActionHidden('upload');
+    livewire(ViewImport::class, ['record' => $this->import->id])
+        ->assertSuccessful()
+        ->assertSee('An admin of the assessment then completes the import.')
+        ->assertActionHidden('complete')
+        ->assertActionHidden('rollBack')
+        ->assertActionHidden('retryFailed');
+    expect($this->import->fresh()->status)->toBe(ImportStatus::AwaitingReview);
 });
 
 it('is not shown before the build, but stays when the status changes under it', function () {
@@ -155,7 +186,7 @@ it('shows why a file could not be read', function () {
     livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('The file is not an Atlas.ti project.')->assertDontSee('being read in the background');
 });
 
-it('has Imports as the last item of the Setup sidebar, for admins only', function () {
+it('has Imports as the last item of the Setup sidebar, for members of the assessment only', function () {
     $siblings = collect([PriorityActionResource::class, TeamMembers::class, SearchTermResource::class])->map(fn (string $c): ?int => $c::getNavigationSort());
 
     expect(ImportResource::getCluster())->toBe(SetupCluster::class)

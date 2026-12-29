@@ -45,15 +45,29 @@ describe('who can see the imports', function () {
         expect(ImportResource::canViewAny())->toBeTrue();
     });
 
-    it('hides the imports from a member who is not an admin', function () {
+    it('shows the imports to a member who is not an admin, without the mapping tables and actions', function () {
         $this->actingAs($this->member);
+
+        expect(ImportResource::canViewAny())->toBeTrue()->and(ImportResource::userCanManage())->toBeFalse()
+            ->and(CodesRelationManager::canViewForRecord($this->import, ViewImport::class))->toBeFalse();
+        livewire(ListImports::class)->assertSuccessful()->assertCanSeeTableRecords([$this->import])->assertActionHidden('upload');
+        livewire(ViewImport::class, ['record' => $this->import->id])
+            ->assertSuccessful()
+            ->assertSee('An admin of the assessment checks and confirms it.')
+            ->assertActionHidden('confirmMapping')
+            ->assertActionHidden('proposeAgain')
+            ->assertActionHidden('rollBack');
+    });
+
+    it('hides the imports from someone who is not a member of the assessment', function () {
+        $this->actingAs(User::factory()->create());
 
         expect(ImportResource::canViewAny())->toBeFalse();
         livewire(ListImports::class)->assertForbidden();
         livewire(ViewImport::class, ['record' => $this->import->id])->assertForbidden();
     });
 
-    it('shows the Imports link in the sidebar of Setup, and only to an admin', function () {
+    it('shows the Imports link in the sidebar of Setup to every member', function () {
         $url = ImportResource::getUrl('index');
 
         $this->get(route('filament.app.setup.pages.team-members', $this->assessment))->assertOk()->assertSee($url);
@@ -61,7 +75,7 @@ describe('who can see the imports', function () {
         $this->get(route('filament.app.resources.policy-documents.index', $this->assessment))->assertOk()->assertDontSee($url);
 
         $this->actingAs($this->member);
-        $this->get(route('filament.app.setup.pages.team-members', $this->assessment))->assertOk()->assertDontSee($url);
+        $this->get(route('filament.app.setup.pages.team-members', $this->assessment))->assertOk()->assertSee($url);
     });
 
     it('shows only the imports of the current assessment', function () {
