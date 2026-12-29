@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Filament\Admin\Resources\PriorityActions\Pages;
+namespace App\Filament\Admin\Resources\DefaultPriorityActions\Pages;
 
-use App\Filament\Admin\Resources\PriorityActions\PriorityActionResource;
+use App\Filament\Admin\Resources\DefaultPriorityActions\DefaultPriorityActionResource;
+use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\RenderHook;
@@ -12,14 +13,14 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 
-class ListPriorityActions extends ListRecords
+class ListDefaultPriorityActions extends ListRecords
 {
-    protected static string $resource = PriorityActionResource::class;
+    protected static string $resource = DefaultPriorityActionResource::class;
 
     protected function getHeaderActions(): array
     {
         return [
-            // Actions\CreateAction::make(),
+            CreateAction::make(),
         ];
     }
 

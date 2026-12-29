@@ -27,7 +27,7 @@ describe('TranslateSearchTerm', function () {
 
         $assessment = Assessment::factory()->create(['language_id' => 'en']);
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -48,7 +48,7 @@ describe('TranslateSearchTerm', function () {
 
         $assessment = Assessment::factory()->create(['language_id' => 'en']);
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -69,7 +69,7 @@ describe('TranslateSearchTerm', function () {
 
         $assessment = Assessment::factory()->create(['language_id' => 'en']);
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -90,7 +90,7 @@ describe('TranslateSearchTerm', function () {
 
         $assessment = Assessment::factory()->create(['language_id' => 'en']);
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -114,7 +114,7 @@ describe('TranslateSearchTerm', function () {
 
         $assessment = Assessment::factory()->create(['language_id' => 'en']);
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,

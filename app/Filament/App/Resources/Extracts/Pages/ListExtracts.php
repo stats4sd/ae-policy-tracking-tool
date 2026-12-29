@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Extracts\ExtractResource;
 use App\Livewire\ThemesForExtractsTable;
 use App\Models\PriorityAction;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -30,9 +31,22 @@ class ListExtracts extends ListRecords
     {
         parent::mount();
 
-        if (! $this->activeTab) {
-            $this->activeTab = PriorityAction::first()?->id;
+        // The tab is the id of one of this assessment's priority actions. Anything else (an empty or old
+        // address, or an id from another assessment) falls back to the first one.
+        if (! $this->currentPriorityAction()) {
+            $first = Filament::getTenant()->priorityActions()->ordered()->first();
+            $this->activeTab = $first ? (string) $first->id : null;
         }
+    }
+
+    /** The priority action of the current tab, if it belongs to the assessment being viewed. */
+    public function currentPriorityAction(): ?PriorityAction
+    {
+        if (! is_numeric($this->activeTab) || (string) (int) $this->activeTab !== (string) $this->activeTab) {
+            return null;
+        }
+
+        return Filament::getTenant()->priorityActions()->find((int) $this->activeTab);
     }
 
     public function table(Table $table): Table
@@ -41,7 +55,7 @@ class ListExtracts extends ListRecords
             $query->with('priorityActions');
 
             if ($this->activeTab) {
-                $query->whereHas('priorityActions', fn ($q) => $q->where('priority_action_id', $this->activeTab));
+                $query->whereHas('priorityActions', fn ($q) => $q->where('priority_actions.id', $this->activeTab));
             }
         });
     }
@@ -63,16 +77,12 @@ class ListExtracts extends ListRecords
 
     public function getHeading(): string
     {
-        $priorityAction = PriorityAction::find($this->activeTab);
-
-        return $priorityAction
-            ? $priorityAction->code_and_short_name
-            : 'Extracts';
+        return $this->currentPriorityAction()?->code_and_short_name ?? 'Extracts';
     }
 
     public function content(Schema $schema): Schema
     {
-        $priorityAction = PriorityAction::find($this->activeTab);
+        $priorityAction = $this->currentPriorityAction();
 
         return $schema
             ->components([

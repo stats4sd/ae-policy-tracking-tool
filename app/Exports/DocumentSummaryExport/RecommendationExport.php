@@ -31,7 +31,13 @@ class RecommendationExport implements FromCollection, ShouldAutoSize, WithHeadin
         $scores = Score::all();
         $documents = $this->assessment->policyDocuments;
 
-        return $this->recommendation->priorityActions
+        // The priority actions of this assessment under this recommendation.
+        $priorityActions = $this->assessment->priorityActions()
+            ->where('recommendation_id', $this->recommendation->id)
+            ->ordered()
+            ->get();
+
+        return $priorityActions
             ->flatMap(function (PriorityAction $pa) use ($scores, $documents) {
                 return $scores->map(function ($score) use ($pa, $documents) {
 

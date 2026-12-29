@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Filament\Admin\Resources\PriorityActions;
+namespace App\Filament\Admin\Resources\DefaultPriorityActions;
 
-use App\Filament\Admin\Resources\PriorityActions\Pages\ListPriorityActions;
-use App\Filament\Admin\Resources\PriorityActions\Pages\ViewPriorityAction;
-use App\Filament\Admin\Resources\PriorityActions\RelationManagers\SearchTermsRelationManager;
-use App\Models\PriorityAction;
+use App\Filament\Admin\Resources\DefaultPriorityActions\Pages\ListDefaultPriorityActions;
+use App\Filament\Admin\Resources\DefaultPriorityActions\Pages\ViewDefaultPriorityAction;
+use App\Filament\Admin\Resources\DefaultPriorityActions\RelationManagers\SearchTermsRelationManager;
+use App\Models\DefaultPriorityAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteBulkAction;
@@ -18,20 +18,27 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-class PriorityActionResource extends Resource
+class DefaultPriorityActionResource extends Resource
 {
-    protected static ?string $model = PriorityAction::class;
+    protected static ?string $model = DefaultPriorityAction::class;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
+
+    protected static ?string $navigationLabel = 'Default priority actions';
+
+    protected static ?string $modelLabel = 'default priority action';
 
     public static function form(Schema $schema): Schema
     {
         return $schema
             ->columns(1)
             ->schema([
-                Forms\Components\TextInput::make('id')
-                    ->label('ID')
-                    ->disabledOn('edit'),
+                Forms\Components\TextInput::make('code')
+                    ->label('Code')
+                    ->helperText('Recommendation and number, for example 1.1 or 4.5. The recommendation is taken from the code. Changing the default list does not change assessments that already exist.')
+                    ->required()
+                    ->regex('/^\d{1,4}\.\d{1,4}$/')
+                    ->unique(ignoreRecord: true),
                 Forms\Components\TextInput::make('short_name'),
                 Forms\Components\Textarea::make('name')
                     ->label('Long Name / Description')
@@ -47,7 +54,7 @@ class PriorityActionResource extends Resource
             ->components([
                 Section::make('Details')
                     ->schema([
-                        TextEntry::make('id')->label('ID')->inlineLabel(),
+                        TextEntry::make('code')->label('Code')->inlineLabel(),
                         TextEntry::make('short_name')->label('Short Name')->inlineLabel(),
                         TextEntry::make('name')->label('Description')->inlineLabel(),
                     ]),
@@ -57,8 +64,9 @@ class PriorityActionResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->ordered())
             ->columns([
-                TextColumn::make('id')->sortable(),
+                TextColumn::make('code'),
                 TextColumn::make('name')->wrap(),
                 TextColumn::make('short_name')->wrap(),
             ])
@@ -88,8 +96,8 @@ class PriorityActionResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListPriorityActions::route('/'),
-            'view' => ViewPriorityAction::route('/{record}'),
+            'index' => ListDefaultPriorityActions::route('/'),
+            'view' => ViewDefaultPriorityAction::route('/{record}'),
         ];
     }
 }

@@ -50,7 +50,7 @@ class ExtractController extends Controller
 
         $validated = $request->validate([
             'verified' => 'boolean',
-            ...ExtractRequest::priorityActionRules(),
+            ...ExtractRequest::priorityActionRules($extract->policyDocument?->assessment_id),
         ]);
 
         if (isset($validated['verified'])) {

@@ -30,7 +30,9 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
     public function __construct(public Assessment $assessment, public Recommendation $recommendation)
     {
         $this->scores = Score::all()->keyBy('id');
-        $this->priorityActions = PriorityAction::where('recommendation_id', $recommendation->id)
+        $this->priorityActions = $assessment->priorityActions()
+            ->where('recommendation_id', $recommendation->id)
+            ->ordered()
             ->with(['extracts.policyDocument', 'extracts.theme'])
             ->get();
     }

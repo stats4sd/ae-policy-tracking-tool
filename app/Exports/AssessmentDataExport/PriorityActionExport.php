@@ -4,7 +4,7 @@ namespace App\Exports\AssessmentDataExport;
 
 use App\Exports\ExportStyles;
 use App\Models\Assessment;
-use App\Models\PriorityAction;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -20,11 +20,12 @@ class PriorityActionExport implements FromCollection, WithColumnWidths, WithHead
     public function __construct(public Assessment $assessment) {}
 
     /**
-     * @return \Illuminate\Support\Collection
+     * @return Collection
      */
     public function collection()
     {
-        return PriorityAction::with(['statements', 'extracts', 'themes'])->get();
+        // Only this assessment's own priority actions, and the counts below are this assessment's.
+        return $this->assessment->priorityActions()->ordered()->with(['statements', 'extracts', 'themes'])->get();
     }
 
     public function headings(): array
@@ -45,7 +46,7 @@ class PriorityActionExport implements FromCollection, WithColumnWidths, WithHead
         return [
             $this->assessment->id,
             $this->assessment->id,
-            $row->id,
+            $row->code,
             $row->name,
             $row->themes()->count(),
             $row->statements()->count(),

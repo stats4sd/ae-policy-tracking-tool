@@ -19,7 +19,7 @@ describe('GET /recommendations', function () {
             ->assertJsonCount(3);
     });
 
-    it('includes priority actions in the response', function () {
+    it('does not include priority actions, which belong to an assessment', function () {
         $recommendation = Recommendation::factory()->create();
         PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
 
@@ -28,8 +28,7 @@ describe('GET /recommendations', function () {
             ->assertOk();
 
         $item = collect($response->json())->firstWhere('id', $recommendation->id);
-        expect($item)->toHaveKey('priority_actions')
-            ->and($item['priority_actions'])->toHaveCount(1);
+        expect($item)->not->toHaveKey('priority_actions');
     });
 
     it('returns empty array when no recommendations exist', function () {

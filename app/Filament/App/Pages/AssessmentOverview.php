@@ -35,12 +35,22 @@ class AssessmentOverview extends Page
 
     public Recommendation $activeRecommendation;
 
+    /** The assessment's own priority actions under the active recommendation. */
+    public Collection $activePriorityActions;
+
     public function __construct()
     {
         $this->assessment = HelperService::getCurrentTenant();
-        $this->recommendations = Recommendation::with('priorityActions.statements')->get();
+        $this->recommendations = Recommendation::all();
 
-        $this->activeTab = 1;
+        $this->activeTab = $this->recommendations->first()?->id ?? 1;
+        $this->updateActiveRecommendation();
+    }
+
+    /** The tenant may not be known yet when the constructor runs, so load everything that needs it again here. */
+    public function mount(): void
+    {
+        $this->assessment = HelperService::getCurrentTenant();
         $this->updateActiveRecommendation();
     }
 
@@ -105,5 +115,12 @@ class AssessmentOverview extends Page
     public function updateActiveRecommendation()
     {
         $this->activeRecommendation = $this->recommendations->firstWhere('id', $this->activeTab);
+        $this->activePriorityActions = $this->assessment
+            ? $this->assessment->priorityActions()
+                ->where('recommendation_id', $this->activeTab)
+                ->with('statements')
+                ->ordered()
+                ->get()
+            : new Collection;
     }
 }

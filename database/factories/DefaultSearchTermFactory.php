@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\DefaultPriorityAction;
 use App\Models\DefaultSearchTerm;
-use App\Models\PriorityAction;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class DefaultSearchTermFactory extends Factory
@@ -13,7 +13,7 @@ class DefaultSearchTermFactory extends Factory
     public function definition(): array
     {
         return [
-            'priority_action_id' => PriorityAction::factory(),
+            'default_priority_action_id' => DefaultPriorityAction::factory(),
             'phrase' => ['en' => fake()->words(3, true)],
         ];
     }

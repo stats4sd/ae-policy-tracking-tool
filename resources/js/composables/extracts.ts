@@ -23,14 +23,14 @@ export interface Extract {
 
 // A priority action an extract is linked to, with the score it has for that priority action.
 export interface PriorityActionLink {
-    priority_action_id: string;
+    priority_action_id: number;
     score_id: number | null;
 }
 
 export interface SearchTerm {
     id: number;
     phrase: string;
-    priority_action_id: string,
+    priority_action_id: number,
 }
 
 export interface DocumentPage {
@@ -46,7 +46,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     const extractPriorityActions = ref<PriorityActionLink[]>([]);
 
     // Just the ids, for the checkboxes. A priority action that stays ticked keeps its score.
-    const extractPriorityActionIds = computed<string[]>({
+    const extractPriorityActionIds = computed<number[]>({
         get: () => extractPriorityActions.value.map((link) => link.priority_action_id),
         set: (ids) => {
             extractPriorityActions.value = ids.map(

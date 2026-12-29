@@ -28,7 +28,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('creates extracts for matching search terms in a page', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -52,7 +52,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('matches search terms case insensitively', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -72,7 +72,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('links the created extract to the correct priority action', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -93,7 +93,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('links the created extract to the matched search term', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -114,7 +114,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('does not create extracts when no search terms match', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -134,7 +134,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('skips pages with blank content', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -154,7 +154,7 @@ describe('PolicyDocumentAutoSearch', function () {
 
     it('does not duplicate extracts when run twice with the same content', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -184,7 +184,7 @@ describe('PolicyDocumentAutoSearch', function () {
         ]);
 
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -203,6 +203,47 @@ describe('PolicyDocumentAutoSearch', function () {
         (new PolicyDocumentAutoSearch($documentFr))->handle();
 
         expect(Extract::where('policy_document_id', $documentFr->id)->count())->toBeGreaterThanOrEqual(1);
+    });
+
+    it('only searches with the priority actions and search terms of the document\'s own assessment', function () {
+        $recommendation = Recommendation::factory()->create();
+        $otherAssessment = Assessment::factory()->create(['language_id' => 'en']);
+        $otherPriorityAction = PriorityAction::factory()->create(['assessment_id' => $otherAssessment->id, 'recommendation_id' => $recommendation->id]);
+        SearchTerm::factory()->create([
+            'assessment_id' => $otherAssessment->id,
+            'priority_action_id' => $otherPriorityAction->id,
+            'phrase' => ['en' => 'forestry'],
+        ]);
+
+        PolicyDocumentPage::factory()->create([
+            'policy_document_id' => $this->document->id,
+            'page_number' => 1,
+            'content' => 'This document covers forestry in the region.',
+        ]);
+
+        (new PolicyDocumentAutoSearch($this->document))->handle();
+
+        expect(Extract::count())->toBe(0)
+            ->and($otherPriorityAction->extracts()->count())->toBe(0);
+    });
+
+    it('links an automatic extract to the assessment\'s own priority action', function () {
+        $recommendation = Recommendation::factory()->create();
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
+        SearchTerm::factory()->create([
+            'assessment_id' => $this->assessment->id,
+            'priority_action_id' => $priorityAction->id,
+            'phrase' => ['en' => 'forestry'],
+        ]);
+        PolicyDocumentPage::factory()->create([
+            'policy_document_id' => $this->document->id,
+            'page_number' => 1,
+            'content' => 'This document covers forestry in the region.',
+        ]);
+
+        (new PolicyDocumentAutoSearch($this->document))->handle();
+
+        expect($priorityAction->extracts()->count())->toBe(1);
     });
 
 });

@@ -45,7 +45,7 @@ class StatementExport implements FromCollection, ShouldAutoSize, WithHeadings, W
         return [
             $this->assessment->id,
             $this->assessment->title,
-            $row->priorityAction->title,
+            $row->priorityAction->code,
             $row->theme->name ?? 'N/A',
             $row->name,
             $row->extracts()->count(),

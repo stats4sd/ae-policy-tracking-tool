@@ -1,13 +1,12 @@
 <?php
 
-namespace App\Filament\Admin\Resources\PriorityActions\RelationManagers;
+namespace App\Filament\Admin\Resources\DefaultPriorityActions\RelationManagers;
 
 use App\Jobs\TranslateSearchTerm;
 use App\Models\Language;
 use App\Models\SearchTerm;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
-use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -82,23 +81,23 @@ class SearchTermsRelationManager extends RelationManager
             ])
             ->groupedBulkActions([
 
-                    BulkAction::make('auto_translate_selected')
-                        ->label('Auto Translate')
-                        ->icon('heroicon-o-language')
-                        ->requiresConfirmation()
-                        ->modalDescription('This will automatically fill in any missing translations for the selected search terms using the English phrase and Google Translate. Existing translations will not be overwritten.')
-                        ->action(function (Collection $records): void {
-                            foreach ($records as $record) {
-                                dispatch_sync(new TranslateSearchTerm($record));
-                            }
+                BulkAction::make('auto_translate_selected')
+                    ->label('Auto Translate')
+                    ->icon('heroicon-o-language')
+                    ->requiresConfirmation()
+                    ->modalDescription('This will automatically fill in any missing translations for the selected search terms using the English phrase and Google Translate. Existing translations will not be overwritten.')
+                    ->action(function (Collection $records): void {
+                        foreach ($records as $record) {
+                            dispatch_sync(new TranslateSearchTerm($record));
+                        }
 
-                            Notification::make()
-                                ->title('Translations updated')
-                                ->success()
-                                ->send();
-                        })
-                        ->deselectRecordsAfterCompletion(),
-                    DeleteBulkAction::make(),
+                        Notification::make()
+                            ->title('Translations updated')
+                            ->success()
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
+                DeleteBulkAction::make(),
 
             ]);
     }

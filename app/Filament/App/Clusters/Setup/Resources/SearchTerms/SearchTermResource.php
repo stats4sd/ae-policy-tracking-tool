@@ -37,8 +37,9 @@ class SearchTermResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return PriorityAction::query()
-            ->with(['recommendation', 'searchTerms' => fn ($q) => $q->where('assessment_id', Filament::getTenant()->id)])
-            ->orderBy('id');
+            ->forAssessment(Filament::getTenant())
+            ->with(['recommendation', 'searchTerms'])
+            ->ordered();
     }
 
     public static function table(Table $table): Table

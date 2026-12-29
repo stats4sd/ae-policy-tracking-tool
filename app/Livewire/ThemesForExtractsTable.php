@@ -43,7 +43,7 @@ class ThemesForExtractsTable extends Component implements HasActions, HasSchemas
                         TextInput::make('name')->label('Enter the theme')
                             ->required(),
                         Select::make('priority_action_id')
-                            ->relationship('priorityAction', 'code_and_name')
+                            ->relationship('priorityAction', 'code_and_name', fn ($query) => $query->forAssessment(Filament::getTenant())->ordered())
                             ->default($this->priorityAction->id)
                             ->wrapOptionLabels(),
                     ])

@@ -4,7 +4,6 @@ namespace App\Filament\App\Resources\Extracts\Tables;
 
 use App\Filament\App\Resources\Extracts\Pages\ListExtracts;
 use App\Models\Extract;
-use App\Models\PriorityAction;
 use App\Models\Score;
 use App\Models\Statement;
 use App\Models\Theme;
@@ -34,9 +33,9 @@ class ExtractTable
     /**
      * The score an extract has for one priority action.
      */
-    private static function scoreFor(Extract $record, ?string $priorityActionId): ?Score
+    private static function scoreFor(Extract $record, string|int|null $priorityActionId): ?Score
     {
-        $scoreId = $record->priorityActions->firstWhere('id', $priorityActionId)?->pivot->score_id;
+        $scoreId = $record->priorityActions->firstWhere('id', (int) $priorityActionId)?->pivot->score_id;
 
         return $scoreId ? Score::find($scoreId) : null;
     }
@@ -44,7 +43,7 @@ class ExtractTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->heading(fn ($livewire) => 'Extracts for Priority Action: '.$livewire->activeTab)
+            ->heading(fn ($livewire) => 'Extracts for Priority Action: '.$livewire->currentPriorityAction()?->code)
             ->paginationPageOptions([25, 50, 100, 200])
             ->defaultPaginationPageOption(50)
             ->columns([
@@ -59,7 +58,7 @@ class ExtractTable
                     ->label('Highlighted Extract')
                     ->extraHeaderAttributes(['style' => 'min-width: 300px; width: 50vw;'])
                     ->extraAttributes(['style' => 'min-width: 300px; width: 50vw;']),
-                TextColumn::make('priorityActions.id')
+                TextColumn::make('priorityActions.code')
                     ->toggleable()
                     ->badge()
                     ->wrap()
@@ -101,7 +100,7 @@ class ExtractTable
                     ->label('Theme')
                     ->relationship('theme', 'name', function ($query, $livewire) {
                         $query->where('assessment_id', Filament::getTenant()->id)
-                            ->where('priority_action_id', $livewire->activeTab);
+                            ->where('priority_action_id', $livewire->currentPriorityAction()?->id);
                     })
                     ->multiple(),
 
@@ -116,7 +115,7 @@ class ExtractTable
                     ])
                     ->schema([
                         Select::make('score_id')
-                            ->label(fn (ListExtracts $livewire) => 'Score for priority action '.$livewire->activeTab)
+                            ->label(fn (ListExtracts $livewire) => 'Score for priority action '.$livewire->currentPriorityAction()?->code)
                             ->options(fn () => Score::all()->mapWithKeys(fn (Score $score) => [
                                 $score->id => $score->score === null ? $score->name : "({$score->score}) {$score->name}",
                             ])),
@@ -137,7 +136,9 @@ class ExtractTable
                         $record->save();
 
                         // the score is stored on the link between this extract and this priority action
-                        $record->priorityActions()->updateExistingPivot($livewire->activeTab, ['score_id' => $data['score_id'] ?? null]);
+                        if ($priorityAction = $livewire->currentPriorityAction()) {
+                            $record->priorityActions()->updateExistingPivot($priorityAction->id, ['score_id' => $data['score_id'] ?? null]);
+                        }
                     }),
                 DeleteAction::make()
                     ->requiresConfirmation(),
@@ -148,11 +149,11 @@ class ExtractTable
                         'selected_extracts' => $selectedRecords->map(fn ($record) => $record->extract)->toArray(),
                     ])
                     ->schema(function (Collection $selectedRecords, ListExtracts $livewire) {
-                        $priorityAction = PriorityAction::firstWhere('id', $livewire->activeTab);
+                        $priorityAction = $livewire->currentPriorityAction();
 
                         return [
                             Shout::make('priority_action_info')
-                                ->content('This summary statement will be assigned to Priority Action: '.($priorityAction?->code_and_short_name ?? $livewire->activeTab).'.')
+                                ->content('This summary statement will be assigned to Priority Action: '.$priorityAction?->code_and_short_name.'.')
                                 ->icon('heroicon-o-information-circle'),
                             Section::make('Selected Extracts ('.$selectedRecords->count().')')
                                 ->collapsible()
@@ -167,7 +168,7 @@ class ExtractTable
                             Select::make('theme_id')
                                 ->relationship('theme', 'name', function ($query) use ($livewire) {
                                     $query->where('assessment_id', Filament::getTenant()->id)
-                                        ->where('priority_action_id', $livewire->activeTab);
+                                        ->where('priority_action_id', $livewire->currentPriorityAction()?->id);
                                 })
                                 ->label('Which theme does this statement relate to?')
                                 ->createOptionForm([
@@ -175,7 +176,7 @@ class ExtractTable
                                 ])
                                 ->createOptionUsing(function (array $data, ListExtracts $livewire) {
                                     $data['assessment_id'] = Filament::getTenant()->id;
-                                    $data['priority_action_id'] = $livewire->activeTab;
+                                    $data['priority_action_id'] = $livewire->currentPriorityAction()?->id;
 
                                     $theme = Theme::create($data);
                                     $livewire->dispatch('refreshTable');
@@ -192,7 +193,7 @@ class ExtractTable
                     ->action(function (Collection $selectedRecords, array $data, ListExtracts $livewire) {
                         $statement = Statement::create([
                             'name' => $data['name'],
-                            'priority_action_id' => $livewire->activeTab,
+                            'priority_action_id' => $livewire->currentPriorityAction()?->id,
                             'theme_id' => $data['theme_id'],
                             'assessment_id' => Filament::getTenant()->id,
                         ]);
@@ -205,14 +206,14 @@ class ExtractTable
                     ->schema(function (ListExtracts $livewire) {
                         return [
                             Shout::make('info')
-                                ->content('Link the selected extracts to a theme for Priority Action: '.$livewire->activeTab.'. This will help organise highlights and summary statements under relevant themes for reporting.')
+                                ->content('Link the selected extracts to a theme for Priority Action: '.$livewire->currentPriorityAction()?->code.'. This will help organise highlights and summary statements under relevant themes for reporting.')
                                 ->icon('heroicon-o-information-circle'),
                             Select::make('theme_id')
                                 ->label('Select Theme to Assign')
                                 ->options(function (ListExtracts $livewire) {
                                     return Theme::query()
                                         ->where('assessment_id', Filament::getTenant()->id)
-                                        ->where('priority_action_id', $livewire->activeTab)
+                                        ->where('priority_action_id', $livewire->currentPriorityAction()?->id)
                                         ->pluck('name', 'id');
                                 })
                                 ->searchable()
@@ -221,7 +222,7 @@ class ExtractTable
                                 ])
                                 ->createOptionUsing(function (array $data, ListExtracts $livewire) {
                                     $data['assessment_id'] = Filament::getTenant()->id;
-                                    $data['priority_action_id'] = $livewire->activeTab;
+                                    $data['priority_action_id'] = $livewire->currentPriorityAction()?->id;
 
                                     return Theme::create($data)->id;
                                 }),
@@ -229,7 +230,9 @@ class ExtractTable
                     })
                     ->action(function (Collection $selectedRecords, array $data, ListExtracts $livewire) {
                         foreach ($selectedRecords as $extract) {
-                            $extract->priorityActions()->syncWithoutDetaching([$livewire->activeTab]);
+                            if ($priorityAction = $livewire->currentPriorityAction()) {
+                                $extract->priorityActions()->syncWithoutDetaching([$priorityAction->id]);
+                            }
                             $extract->theme_id = $data['theme_id'] ?? null;
                             $extract->save();
                         }

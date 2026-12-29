@@ -53,7 +53,7 @@ class ExtractExport implements FromCollection, WithColumnWidths, WithHeadings, W
             $row->automatic ? 'Yes' : 'No',
             $row->theme?->name,
             $row->statements()->count(),
-            $row->priorityActions()->pluck('priority_actions.id')->join(', '),
+            $row->priorityActions()->ordered()->pluck('priority_actions.code')->join(', '),
         ];
     }
 
