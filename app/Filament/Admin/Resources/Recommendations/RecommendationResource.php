@@ -4,7 +4,7 @@ namespace App\Filament\Admin\Resources\Recommendations;
 
 use App\Filament\Admin\Resources\Recommendations\Pages\ListRecommendations;
 use App\Filament\Admin\Resources\Recommendations\Pages\ViewRecommendation;
-use App\Filament\Admin\Resources\Recommendations\RelationManagers\PriorityActionsRelationManager;
+use App\Filament\Admin\Resources\Recommendations\RelationManagers\DefaultPriorityActionsRelationManager;
 use App\Models\Recommendation;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -47,7 +47,7 @@ class RecommendationResource extends Resource
             ->columns([
                 TextColumn::make('code'),
                 TextColumn::make('short_title'),
-                TextColumn::make('priorityActions.id')
+                TextColumn::make('defaultPriorityActions.code')
                     ->badge(),
             ])
             ->filters([
@@ -70,7 +70,7 @@ class RecommendationResource extends Resource
     public static function getRelations(): array
     {
         return [
-            PriorityActionsRelationManager::class,
+            DefaultPriorityActionsRelationManager::class,
         ];
     }
 

@@ -24,7 +24,7 @@
         >
             <div
                 v-for="extract in localExtracts"
-                :key="extract.id ?? extract.start_offset + '-' + extract.end_offset"
+                :key="extract.id ?? extract.page_number + '-' + extract.start_offset + '-' + (extract.end_page_number ?? extract.page_number) + '-' + extract.end_offset"
                 class="mt-2 p-0 w-full cursor-pointer"
                 :class="
                     extract.automatic && !extract.verified
@@ -54,18 +54,12 @@
                         <small class="text-gray-500">
                             PRIORITY ACTIONS:
                             <span
-                                v-for="priorityAction in extract.priority_actions"
-                                :key="priorityAction"
+                                v-for="link in extract.priority_actions"
+                                :key="link.priority_action_id"
                                 class="mr-2"
-                                :class="
-                                    extract.score_id === 2
-                                        ? 'font-bold text-red-600'
-                                        : extract.score_id === 3
-                                          ? 'font-bold text-green-600'
-                                          : 'font-bold text-blue-600'
-                                "
+                                :class="priorityActionClass(link)"
                             >
-                                {{ priorityAction }}
+                                {{ priorityActionCodes[link.priority_action_id] ?? link.priority_action_id }}
                             </span>
                             <span
                                 v-if="extract.priority_actions?.length == 0"
@@ -106,14 +100,33 @@ import { ref, watch } from "vue";
 
 import { SlTrash, SlPencil } from "vue-icons-plus/sl";
 
-import { type Extract } from "../composables/extracts";
+import { type Extract, type PriorityActionLink } from "../composables/extracts";
 
 const props = defineProps({
     extracts: {
         type: Array<Extract>,
         required: true,
     },
+    // all scores, to find the group of the score each priority action has on an extract
+    scores: {
+        type: Array<{ id: number; group: string | null }>,
+        default: () => [],
+    },
+    // priority action id => code. The badges show the code, not the id.
+    priorityActionCodes: {
+        type: Object as () => Record<number, string>,
+        default: () => ({}),
+    },
 });
+
+// The colour follows the score the extract has for that priority action.
+const priorityActionClass = (link: PriorityActionLink) => {
+    const group = props.scores.find((score) => score.id === link.score_id)?.group;
+
+    if (group === "perverse_incentive") return "font-bold text-red-600";
+    if (group === "going_beyond") return "font-bold text-green-600";
+    return "font-bold text-blue-600";
+};
 
 const emit = defineEmits<{
     editExtract: [extractId: number];

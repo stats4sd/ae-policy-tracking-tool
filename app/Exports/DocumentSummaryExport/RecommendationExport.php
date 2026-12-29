@@ -31,15 +31,22 @@ class RecommendationExport implements FromCollection, ShouldAutoSize, WithHeadin
         $scores = Score::all();
         $documents = $this->assessment->policyDocuments;
 
-        return $this->recommendation->priorityActions
+        // The priority actions of this assessment under this recommendation.
+        $priorityActions = $this->assessment->priorityActions()
+            ->where('recommendation_id', $this->recommendation->id)
+            ->ordered()
+            ->get();
+
+        return $priorityActions
             ->flatMap(function (PriorityAction $pa) use ($scores, $documents) {
                 return $scores->map(function ($score) use ($pa, $documents) {
 
                     $documentCountRows = $documents->mapWithKeys(function (PolicyDocument $doc) use ($pa, $score) {
                         return [
                             $doc->short_title => $doc->extracts()
-                                ->whereHas('priorityActions', fn ($query) => $query->where('priority_actions.id', $pa->id))
-                                ->whereHas('score', fn ($query) => $query->where('scores.id', $score->id))
+                                ->whereHas('priorityActions', fn ($query) => $query
+                                    ->where('priority_actions.id', $pa->id)
+                                    ->where('extract_priority_action.score_id', $score->id))
                                 ->count(),
                         ];
                     });

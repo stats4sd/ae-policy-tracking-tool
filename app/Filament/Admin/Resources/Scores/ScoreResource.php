@@ -2,14 +2,15 @@
 
 namespace App\Filament\Admin\Resources\Scores;
 
-use App\Filament\Admin\Resources\Scores\Pages\CreateScore;
-use App\Filament\Admin\Resources\Scores\Pages\EditScore;
+use App\Enums\ScoreGroup;
 use App\Filament\Admin\Resources\Scores\Pages\ListScores;
 use App\Models\Score;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -30,10 +31,14 @@ class ScoreResource extends Resource
             ->components([
                 TextInput::make('name')
                     ->required(),
+                Select::make('group')
+                    ->options(ScoreGroup::class)
+                    ->required(),
                 TextInput::make('score')
                     ->numeric()
-                    ->default(0)
-                    ->required(),
+                    ->helperText('Leave empty for a score with no numeric value, such as Constraint. Scores without a value are left out of aggregation.'),
+                Textarea::make('description')
+                    ->rows(4),
             ]);
     }
 
@@ -42,7 +47,9 @@ class ScoreResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->wrap(),
-                TextColumn::make('score')->label('Score'),
+                TextColumn::make('score')->label('Score')->placeholder('—'),
+                TextColumn::make('group')->badge(),
+                TextColumn::make('description')->wrap()->limit(120)->toggleable(),
             ])
             ->filters([
                 //

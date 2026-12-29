@@ -2,7 +2,6 @@
 
 namespace App\Filament\Admin\Resources\SearchTerms;
 
-use App\Filament\Admin\Resources\SearchTerms\Pages;
 use App\Models\SearchTerm;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -24,7 +23,8 @@ class SearchTermResource extends Resource
         return $schema
             ->schema([
                 Forms\Components\Select::make('priority_action_id')
-                    ->relationship('priorityAction', 'code_and_name')
+                    ->relationship('priorityAction', 'code_and_name', fn ($query) => $query->with('assessment'))
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->assessment?->title.' - '.$record->code_and_name)
                     ->required()
                     ->label('Select the related priority action'),
                 Forms\Components\TextInput::make('phrase')
@@ -42,7 +42,8 @@ class SearchTermResource extends Resource
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('priority_action_id')
-                    ->relationship('priorityAction', 'code_and_name')
+                    ->relationship('priorityAction', 'code_and_name', fn ($query) => $query->with('assessment'))
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->assessment?->title.' - '.$record->code_and_name)
                     ->label('Filter by Priority Action'),
             ])
             ->recordActions([

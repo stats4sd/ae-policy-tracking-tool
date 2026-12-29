@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Stats4sd\FilamentTeamManagement\Models\Team;
 
@@ -34,11 +35,39 @@ class Assessment extends Team implements HasName
         });
 
         static::created(function (self $assessment) {
-
-            // automatically give the assessment all the DefaultSearchTerms as new SearchTerm entries
-            $defaultTerms = DefaultSearchTerm::select(['phrase', 'priority_action_id'])->get()->toArray();
-            $assessment->searchTerms()->createMany($defaultTerms);
+            $assessment->copyDefaultPriorityActions();
         });
+    }
+
+    /**
+     * Give the assessment its own copy of the default priority actions, and of their default search terms.
+     * Changing the defaults later does not change this copy. All or nothing.
+     */
+    public function copyDefaultPriorityActions(): void
+    {
+        DB::transaction(function () {
+            DefaultPriorityAction::with('defaultSearchTerms')->ordered()->get()->each(function (DefaultPriorityAction $default) {
+                $priorityAction = $this->priorityActions()->create([
+                    'default_priority_action_id' => $default->id,
+                    'code' => $default->code,
+                    'name' => $default->name,
+                    'short_name' => $default->short_name,
+                ]);
+
+                foreach ($default->defaultSearchTerms as $term) {
+                    $this->searchTerms()->create([
+                        'priority_action_id' => $priorityAction->id,
+                        'phrase' => $term->getTranslations('phrase'),
+                    ]);
+                }
+            });
+        });
+    }
+
+    /** @return HasMany<PriorityAction, $this> */
+    public function priorityActions(): HasMany
+    {
+        return $this->hasMany(PriorityAction::class);
     }
 
     /**
@@ -77,14 +106,30 @@ class Assessment extends Team implements HasName
         return $this->hasMany(PolicyDocument::class);
     }
 
+    /** @return HasMany<Import, $this> */
+    public function imports(): HasMany
+    {
+        return $this->hasMany(Import::class);
+    }
+
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class);
+        return $this->belongsToMany(User::class)->withPivot('is_admin');
     }
 
     public function members(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'assessment_user', 'assessment_id', 'user_id');
+        return $this->belongsToMany(User::class, 'assessment_user', 'assessment_id', 'user_id')->withPivot('is_admin');
+    }
+
+    /**
+     * Members flagged as assessment admins (`assessment_user.is_admin`).
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function admins(): BelongsToMany
+    {
+        return $this->members()->wherePivot('is_admin', true);
     }
 
     public function getFilamentName(): string

@@ -27,7 +27,7 @@ describe('Setup / ListSearchTerms', function () {
 
     it('shows the current priority action(s) in the table', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
         $searchTerm = SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
             'priority_action_id' => $priorityAction->id,
@@ -38,9 +38,18 @@ describe('Setup / ListSearchTerms', function () {
 
     });
 
+    it('does not list the priority actions of another assessment', function () {
+        $own = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id]);
+        $other = PriorityAction::factory()->create(['assessment_id' => Assessment::factory()->create()->id]);
+
+        livewire(ListSearchTerms::class)
+            ->assertCanSeeTableRecords([$own])
+            ->assertCanNotSeeTableRecords([$other]);
+    });
+
     it('shows search terms from the current assessment in the list and not terms from another assessment', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $this->assessment->id, 'recommendation_id' => $recommendation->id]);
 
         $term = SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
@@ -49,20 +58,21 @@ describe('Setup / ListSearchTerms', function () {
 
         $anotherTerm = SearchTerm::factory()->create([
             'assessment_id' => $this->assessment->id,
-            'priority_action_id' => $priorityAction->id
+            'priority_action_id' => $priorityAction->id,
         ]);
 
         $otherAssessment = Assessment::factory()->create();
+        $otherPriorityAction = PriorityAction::factory()->create(['assessment_id' => $otherAssessment->id, 'recommendation_id' => $recommendation->id]);
         SearchTerm::factory()->create([
             'assessment_id' => $otherAssessment->id,
-            'priority_action_id' => $priorityAction->id,
+            'priority_action_id' => $otherPriorityAction->id,
         ]);
 
         livewire(ListSearchTerms::class)
             ->assertTableColumnVisible('phrases')
             ->assertTableColumnStateSet(
                 'phrases',
-                $term->getTranslation('phrase', 'en') . '; ' . $anotherTerm->getTranslation('phrase', 'en'),
+                $term->getTranslation('phrase', 'en').'; '.$anotherTerm->getTranslation('phrase', 'en'),
                 record: $priorityAction
             );
 

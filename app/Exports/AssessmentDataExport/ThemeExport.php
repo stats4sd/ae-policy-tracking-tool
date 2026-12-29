@@ -46,7 +46,7 @@ class ThemeExport implements FromCollection, WithColumnWidths, WithHeadings, Wit
             $this->assessment->id,
             $this->assessment->title,
             $row->name,
-            $row->priorityAction->title,
+            $row->priorityAction->code,
             $row->statements_count,
             $row->extracts_count,
         ];

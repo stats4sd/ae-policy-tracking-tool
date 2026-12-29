@@ -16,7 +16,7 @@ class DefaultSearchTermsSeeder extends Seeder
 
         \DB::table('default_search_terms')->delete();
 
-        \DB::table('default_search_terms')->insert([
+        $rows = [
             [
                 'id' => 1,
                 'priority_action_id' => '1.1',
@@ -1921,7 +1921,18 @@ class DefaultSearchTermsSeeder extends Seeder
                 'created_at' => '2026-04-28 12:55:48',
                 'updated_at' => '2026-04-28 12:55:48',
             ],
-        ]);
+        ];
 
+        // Rows name the priority action by code. The earlier 4.4 is merged into 4.5.
+        $ids = \DB::table('default_priority_actions')->pluck('id', 'code');
+
+        $rows = array_map(function (array $row) use ($ids) {
+            $code = $row['priority_action_id'] === '4.4' ? '4.5' : $row['priority_action_id'];
+            unset($row['priority_action_id'], $row['id']);
+
+            return ['default_priority_action_id' => $ids[$code]] + $row;
+        }, $rows);
+
+        \DB::table('default_search_terms')->insert($rows);
     }
 }

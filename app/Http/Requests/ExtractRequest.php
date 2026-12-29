@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\PolicyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ExtractRequest extends FormRequest
 {
@@ -12,7 +14,44 @@ class ExtractRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true; // TODO: update
+        $document = PolicyDocument::find($this->input('policy_document_id'));
+
+        // A missing or unknown document is reported by the validation rules (422), not here.
+        if (! $document) {
+            return true;
+        }
+
+        return $document->isAccessibleBy($this->user());
+    }
+
+    /**
+     * Reject an end that is not after the start on a single page, and an end page the document does not have.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function ($validator) {
+                $page = $this->input('page_number');
+                $endPage = $this->input('end_page_number');
+                $start = $this->input('start_offset');
+                $end = $this->input('end_offset');
+
+                // Offsets are relative to their own page, so they can only be compared when the extract stays on one page.
+                $crossesPages = is_numeric($page) && is_numeric($endPage) && (int) $endPage > (int) $page;
+                if (! $crossesPages && is_numeric($start) && is_numeric($end) && (int) $end <= (int) $start) {
+                    $validator->errors()->add('end_offset', 'On a single page the end offset must be greater than the start offset.');
+                }
+
+                // Documents that were never split into pages have none to check against.
+                $document = PolicyDocument::find($this->input('policy_document_id'));
+                $lastPage = $document?->pages()->max('page_number');
+                if ($lastPage !== null && is_numeric($endPage) && (int) $endPage > (int) $lastPage) {
+                    $validator->errors()->add('end_page_number', "The document has {$lastPage} pages.");
+                }
+            },
+        ];
     }
 
     /**
@@ -25,12 +64,32 @@ class ExtractRequest extends FormRequest
         return [
             'policy_document_id' => 'required|integer|exists:policy_documents,id',
             'page_number' => 'required|integer|min:1',
+            'end_page_number' => 'nullable|integer|gte:page_number',
             'extract' => 'required|string',
-            'start_offset' => 'required|integer',
-            'end_offset' => 'required|integer',
-            'color' => 'required|string',
-            'score_id' => 'nullable|integer|exists:scores,id',
+            'start_offset' => 'required|integer|min:0',
+            'end_offset' => 'required|integer|min:0',
+            ...self::priorityActionRules(PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
             'verified' => 'boolean',
+        ];
+    }
+
+    /**
+     * Rules for the priority actions of an extract: a list of priority actions, each with its own score.
+     * Shared with the update request. Only the priority actions of the extract's own assessment are allowed.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function priorityActionRules(?int $assessmentId): array
+    {
+        return [
+            'priority_actions' => 'nullable|array',
+            'priority_actions.*.priority_action_id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('priority_actions', 'id')->where('assessment_id', $assessmentId),
+            ],
+            'priority_actions.*.score_id' => 'nullable|integer|exists:scores,id',
         ];
     }
 }

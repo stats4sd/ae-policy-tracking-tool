@@ -6,6 +6,7 @@ use App\Models\Assessment;
 use App\Models\Extract;
 use App\Models\PriorityAction;
 use App\Models\Recommendation;
+use App\Models\Score;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -23,10 +24,16 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
 
     public Collection $priorityActions;
 
+    /** @var Collection<int, Score> */
+    public Collection $scores;
+
     public function __construct(public Assessment $assessment, public Recommendation $recommendation)
     {
-        $this->priorityActions = PriorityAction::where('recommendation_id', $recommendation->id)
-            ->with(['extracts.score', 'extracts.policyDocument', 'extracts.theme'])
+        $this->scores = Score::all()->keyBy('id');
+        $this->priorityActions = $assessment->priorityActions()
+            ->where('recommendation_id', $recommendation->id)
+            ->ordered()
+            ->with(['extracts.policyDocument', 'extracts.theme'])
             ->get();
     }
 
@@ -44,9 +51,10 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
             ->filter(fn (Extract $extract) => $extract->policyDocument->assessment_id === $this->assessment->id)
             ->map(fn (Extract $extract) => [
                 'priority_action' => $priorityAction,
-                'type' => $extract->score,
+                // the score belongs to this extract and this priority action
+                'type' => $this->scores->get($extract->pivot->score_id),
                 'policyDocument' => $extract->policyDocument,
-                'page_number' => $extract->page_number,
+                'page_number' => $extract->page_range,
                 'extract' => $extract->formatted_extract,
                 'automatic' => $extract->automatic,
                 'theme' => $extract->theme,

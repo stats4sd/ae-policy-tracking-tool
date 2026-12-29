@@ -2,57 +2,51 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Extract;
+use App\Http\Resources\ExtractResource;
 use App\Models\PolicyDocument;
+use App\Models\Recommendation;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class PolicyDocumentController extends Controller
 {
-    public function getPages(PolicyDocument $document): JsonResponse
+    public function getPages(Request $request, PolicyDocument $document): JsonResponse
     {
+        abort_unless($document->isAccessibleBy($request->user()), 403);
+
         $pages = $document->pages()->orderBy('page_number')->get(['page_number', 'content']);
 
         return response()->json($pages);
     }
 
-    public function getExtracts(PolicyDocument $document): JsonResponse
+    /**
+     * The recommendations, each with the priority actions of this document's assessment. The viewer needs
+     * the assessment's own list, which can differ from one assessment to the next.
+     */
+    public function getRecommendations(Request $request, PolicyDocument $document): JsonResponse
     {
-        $extracts = $document->extracts()
-            ->with(['priorityActions.recommendation', 'searchTerms'])
-            ->get()->map(function (Extract $extract) {
-                return [
-                    'id' => $extract->id,
-                    'policy_document_id' => $extract->policy_document_id,
-                    'page_number' => $extract->page_number,
-                    'extract' => $extract->extract,
-                    'start_offset' => $extract->start_offset,
-                    'end_offset' => $extract->end_offset,
-                    'color' => $extract->color,
-                    'automatic' => $extract->automatic,
-                    'verified' => $extract->verified,
-                    'search_terms' => $extract->searchTerms
-                        ->sortby('id')
-                        ->map(function ($term) use ($extract) {
-                            return [
-                                'id' => $term->id,
-                                'phrase' => $term->getTranslation('phrase', $extract->policyDocument->language_id, useFallbackLocale: false) ?? '',
-                                'priority_action_id' => $term->priority_action_id,
-                            ];
-                        })
-                        ->toArray(),
-                    'search_terms_list' => $extract->searchTerms
-                        ->sortby('id')
-                        ->map(fn ($term) => $term->getTranslation('phrase', $extract->policyDocument->language_id, useFallbackLocale: false) ?? '')
-                        ->unique()
-                        ->join(', ', ' and '),
-                    'priority_actions' => $extract->priorityActions
-                        ->sortby('id')
-                        ->pluck('id')
-                        ->toArray(),
-                    'score_id' => $extract->score_id,
-                ];
-            });
+        abort_unless($document->isAccessibleBy($request->user()), 403);
 
-        return response()->json($extracts);
+        $priorityActions = $document->assessment
+            ? $document->assessment->priorityActions()->ordered()->get()->groupBy('recommendation_id')
+            : collect();
+
+        return response()->json(
+            Recommendation::all()->map(fn (Recommendation $recommendation) => [
+                ...$recommendation->toArray(),
+                'priority_actions' => ($priorityActions[$recommendation->id] ?? collect())->values(),
+            ])
+        );
+    }
+
+    public function getExtracts(Request $request, PolicyDocument $document): JsonResponse
+    {
+        abort_unless($document->isAccessibleBy($request->user()), 403);
+
+        $extracts = $document->extracts()
+            ->with(['priorityActions', 'searchTerms', 'policyDocument'])
+            ->get();
+
+        return response()->json(ExtractResource::collection($extracts));
     }
 }

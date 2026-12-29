@@ -4,8 +4,14 @@ namespace App\Jobs;
 
 use App\Models\PolicyDocument;
 use App\Models\PolicyDocumentPage;
+use App\Support\PdfPageExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 class PolicyDocumentExtractContent implements ShouldQueue
 {
@@ -26,50 +32,71 @@ class PolicyDocumentExtractContent implements ShouldQueue
     {
         $media = $this->policyDocument->getFirstMedia('policy-documents');
         if (! $media) {
+            $this->fail(new RuntimeException("Policy document {$this->policyDocument->id} has no uploaded file."));
+
             return;
         }
 
-        $filePath = $media->getPath();
-        $pagesJson = $this->extractPagesFromPdfWithPython($filePath);
-        $pages = json_decode($pagesJson, true);
+        $output = $this->extractPagesFromPdfWithPython($media->getPath());
+        $pages = $this->parsePages($output);
 
-        if (! is_array($pages)) {
+        if ($pages === null) {
+            // Stops the job chain (so the automatic search does not run on a document with no pages)
+            // and calls failed(), which resets the processing flag.
+            $this->fail(new RuntimeException(
+                'Could not read page content from the extraction output. Output started with: '
+                .Str::limit(trim($output), 300)
+            ));
+
             return;
         }
 
-        // Remove existing pages for re-extraction support
-        $this->policyDocument->pages()->delete();
+        // Remove existing pages for re-extraction support. In a transaction so a failure part-way
+        // through does not leave the document with no pages.
+        DB::transaction(function () use ($pages) {
+            $this->policyDocument->pages()->delete();
 
-        foreach ($pages as $page) {
-            PolicyDocumentPage::create([
+            foreach ($pages as $page) {
+                PolicyDocumentPage::create([
+                    'policy_document_id' => $this->policyDocument->id,
+                    'page_number' => $page['page'],
+                    'content' => $page['text'],
+                    'page_type' => $page['page_type'] ?? 'unknown',
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Called when the job fails or throws. Without this the document would stay in the
+     * "processing" state for ever, because the rest of the chain never runs.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('Policy document content extraction failed', [
+            'policy_document_id' => $this->policyDocument->id,
+            'error' => $exception?->getMessage(),
+        ]);
+
+        try {
+            $this->policyDocument->stopProcessing();
+        } catch (Throwable $e) {
+            // The flag is reset before the broadcast is sent, so a broadcast failure can be ignored.
+            Log::warning('Could not broadcast that processing stopped', [
                 'policy_document_id' => $this->policyDocument->id,
-                'page_number' => $page['page'],
-                'content' => $page['text'],
-                'page_type' => $page['page_type'] ?? 'unknown',
+                'error' => $e->getMessage(),
             ]);
         }
     }
 
-    private function extractPagesFromPdfWithPython(string $filePath): string
+    protected function extractPagesFromPdfWithPython(string $filePath): string
     {
-        $pythonScript = base_path('scripts/extract_with_pymupdf.py');
-        $command = "venv/bin/python3 {$pythonScript} --pages {$filePath}";
-        $output = shell_exec($command);
-
-        $output = $this->removePicturePlaceholders($output ?: '');
-        $output = $this->removeExtractedPictureText($output ?: '');
-
-        return $output;
-
+        return PdfPageExtractor::run($filePath);
     }
 
-    private function removePicturePlaceholders(string $text): string
+    /** @return array<int, array<string, mixed>>|null */
+    private function parsePages(string $output): ?array
     {
-        return preg_replace('/==> picture \[\d+ x \d+\] intentionally omitted <==/m', '', $text);
-    }
-
-    private function removeExtractedPictureText(string $text): string
-    {
-        return preg_replace('/----- Start of picture text -----.*?----- End of picture text -----/s', '', $text) ?? $text;
+        return PdfPageExtractor::parsePages($output);
     }
 }

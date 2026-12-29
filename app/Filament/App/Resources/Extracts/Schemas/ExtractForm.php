@@ -3,8 +3,8 @@
 namespace App\Filament\App\Resources\Extracts\Schemas;
 
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
 
@@ -23,8 +23,6 @@ class ExtractForm
                 TextInput::make('end_offset')
                     ->required()
                     ->numeric(),
-                TextInput::make('color')
-                    ->required(),
                 Textarea::make('extract')
                     ->columnSpanFull(),
                 Toggle::make('automatic')
