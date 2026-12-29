@@ -54,7 +54,7 @@ class ExtractTable
                     ->searchable()
                     // macro setup in DefStudio\FilamentColumnLengthLimiter package
                     ->limitWithTooltip()
-                    ->description(fn (Extract $record): HtmlString => new HtmlString('<span class="text-xs"> From document: <b>'.$record->policyDocument->name.' (page '.$record->page_range.' of '.$record->policyDocument->pages->count().' )</b></span>' ?? 'No Document'))
+                    ->description(fn (Extract $record): HtmlString => new HtmlString('<span class="text-xs"> From document: <b>'.$record->policyDocument->name.' (page '.$record->page_range.' of '.$record->policyDocument->pages->count().' )</b></span>'))
                     ->label('Extract')
                     ->extraHeaderAttributes(['style' => 'min-width: 300px; width: 50vw;'])
                     ->extraAttributes(['style' => 'min-width: 300px; width: 50vw;']),
@@ -84,7 +84,6 @@ class ExtractTable
             ->filtersLayout(FiltersLayout::AboveContent)
             ->filters([
                 TernaryFilter::make('verified')
-//                    ->default(true)
                     ->label('Show Verified Extracts')
                     ->trueLabel('Only Verified')
                     ->falseLabel('Only Unverified'),

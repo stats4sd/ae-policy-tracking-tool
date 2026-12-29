@@ -26,7 +26,6 @@ class Extract extends Model
 
     protected static function booted()
     {
-        // Always order extracts by start_offset within a policy document
         // An extract that ends on its own first page is a single-page extract: end_page_number stays null (spec 5.6).
         static::saving(function (self $extract) {
             if ($extract->end_page_number !== null && $extract->end_page_number === $extract->page_number) {

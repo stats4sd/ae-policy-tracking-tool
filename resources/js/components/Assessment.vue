@@ -413,10 +413,10 @@ const documentId = ref<number>(props.documentId);
 const documentPages = ref<DocumentPage[]>([]);
 const formattedDocumentContent = ref<string>("");
 
-// get contentDiv element by ref
+// the element that holds the rendered pages
 const contentContainer = useTemplateRef<HTMLDivElement>("content-container");
 
-    // Load document pages from server
+// Load document pages from server
 const loadDocumentPages = async (id: number): Promise<void> => {
     try {
         const response = await fetch(`/policy-documents/${id}/pages`);
