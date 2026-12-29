@@ -1,11 +1,18 @@
 @use('App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource')
 
 <x-filament-panels::page>
-    <div class="space-y-6">
+    <div class="space-y-6" x-data="{ showOverview: false }">
         {{-- Header --}}
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-                <h2 class="text-xl font-semibold text-gray-900">{{ $assessment->getFilamentName() }}</h2>
+                <div class="flex flex-wrap items-baseline gap-3">
+                    <h2 class="text-xl font-semibold text-gray-900">{{ $assessment->getFilamentName() }}</h2>
+                    @if(filled($assessment->description))
+                        <button type="button" class="text-sm text-primary-600 hover:underline" aria-controls="assessment-overview"
+                                x-on:click="showOverview = ! showOverview" x-bind:aria-expanded="showOverview"
+                                x-text="showOverview ? 'Hide overview' : 'Show overview'">Show overview</button>
+                    @endif
+                </div>
                 <p class="text-sm text-gray-600">
                     @if($assessment->jurisdiction)
                         {{ $assessment->jurisdiction->name }} ·
@@ -20,6 +27,12 @@
             <x-filament::badge :color="$assessment->status->getColor()" size="lg">{{ $assessment->status->getLabel() }}</x-filament::badge>
         </div>
 
+        @if(filled($assessment->description))
+            <div id="assessment-overview" x-show="showOverview" x-collapse x-cloak>
+                <p class="text-sm leading-relaxed whitespace-pre-line text-gray-800">{{ $assessment->description }}</p>
+            </div>
+        @endif
+
         @if($quotationCount === 0)
             <x-filament::section class="dash-section">
                 <p class="text-sm text-gray-600">
@@ -27,7 +40,7 @@
                 </p>
             </x-filament::section>
         @else
-            {{-- Overview --}}
+            {{-- Headline figures --}}
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div class="border border-gray-200 bg-white p-4" title="Mean of the five recommendation scores, each from -4 to +5">
                     <div class="flex items-center gap-2">
@@ -42,11 +55,35 @@
                 <x-dashboard.stat :value="number_format($overall->constraints)" label="constraints named by the policies"/>
             </div>
 
-            @if(filled($assessment->description))
-                <x-filament::section class="header-dark dash-section" heading="OVERVIEW">
-                    <p class="text-sm leading-relaxed whitespace-pre-line text-gray-800">{{ $assessment->description }}</p>
-                </x-filament::section>
-            @endif
+            {{-- Recommendation scores --}}
+            <x-filament::section class="header-dark dash-section" heading="CFS RECOMMENDATIONS"
+                                 description="Score of each recommendation: highest alignment score, plus 1 if any quotation is exemplary, minus the most severe regressive score">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    @foreach($recommendations as $recommendation)
+                        @php($profile = $recommendation['profile'])
+                        <div class="flex flex-col gap-2 border border-gray-200 bg-white p-3" wire:key="recommendation-{{ $recommendation['id'] }}">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="text-sm">
+                                    <span class="font-mono text-xs text-gray-500">Rec {{ $recommendation['code'] }}</span>
+                                    <div class="font-medium text-gray-800" title="{{ $recommendation['name'] }}">{{ $recommendation['short_title'] }}</div>
+                                </div>
+                                <x-dashboard.score-chip :score="$profile->scored() > 0 ? $profile->score() : null" class="h-10 w-12 shrink-0 text-lg! font-semibold"/>
+                            </div>
+                            <x-dashboard.score-breakdown :profile="$profile"/>
+                            <x-dashboard.score-bar :profile="$profile" height="h-3"/>
+                            <p class="mt-auto text-xs text-gray-500">
+                                {{ number_format($profile->scored()) }} scored · {{ number_format($profile->constraints) }} {{ Str::plural('constraint', $profile->constraints) }}
+                                · {{ $recommendation['documents'] }} {{ Str::plural('document', $recommendation['documents']) }}
+                                <br>
+                                {{ $recommendation['evidenced'] }} of {{ $recommendation['priority_actions'] }} priority actions with evidence
+                            </p>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="mt-4 border-t border-gray-100 pt-3">
+                    <x-dashboard.score-legend :scores="$scores"/>
+                </div>
+            </x-filament::section>
         @endif
 
         {{-- Recommended actions --}}
@@ -116,7 +153,7 @@
         @if($quotationCount > 0)
             {{-- Openings found in the evidence --}}
             <x-filament::section class="header-dark dash-section" heading="OPENINGS IN THE EVIDENCE"
-                                 description="Where the scored quotations point to room for moving policy. These are prompts for the team, not conclusions.">
+                                 description="Where do the scored quotations suggest potential actions? Included to help the team and partners draft the recommended actions.">
                 <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     @foreach($openingTypes as $type)
                         @php($entries = $entryPoints[$type->value])
@@ -176,36 +213,6 @@
                             @endif
                         </div>
                     @endforeach
-                </div>
-            </x-filament::section>
-
-            {{-- Recommendation scores --}}
-            <x-filament::section class="header-dark dash-section" heading="CFS RECOMMENDATIONS"
-                                 description="Score of each recommendation: highest alignment score, plus 1 if any quotation is exemplary, minus the most severe regressive score">
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    @foreach($recommendations as $recommendation)
-                        @php($profile = $recommendation['profile'])
-                        <div class="flex flex-col gap-2 border border-gray-200 bg-white p-3" wire:key="recommendation-{{ $recommendation['id'] }}">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="text-sm">
-                                    <span class="font-mono text-xs text-gray-500">Rec {{ $recommendation['code'] }}</span>
-                                    <div class="font-medium text-gray-800" title="{{ $recommendation['name'] }}">{{ $recommendation['short_title'] }}</div>
-                                </div>
-                                <x-dashboard.score-chip :score="$profile->scored() > 0 ? $profile->score() : null" class="h-10 w-12 shrink-0 text-lg! font-semibold"/>
-                            </div>
-                            <x-dashboard.score-breakdown :profile="$profile"/>
-                            <x-dashboard.score-bar :profile="$profile" height="h-3"/>
-                            <p class="mt-auto text-xs text-gray-500">
-                                {{ number_format($profile->scored()) }} scored · {{ number_format($profile->constraints) }} {{ Str::plural('constraint', $profile->constraints) }}
-                                · {{ $recommendation['documents'] }} {{ Str::plural('document', $recommendation['documents']) }}
-                                <br>
-                                {{ $recommendation['evidenced'] }} of {{ $recommendation['priority_actions'] }} priority actions with evidence
-                            </p>
-                        </div>
-                    @endforeach
-                </div>
-                <div class="mt-4 border-t border-gray-100 pt-3">
-                    <x-dashboard.score-legend :scores="$scores"/>
                 </div>
             </x-filament::section>
 

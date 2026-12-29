@@ -17,10 +17,10 @@ use Filament\Support\Icons\Heroicon;
 enum OpeningType: string implements HasColor, HasIcon, HasLabel
 {
     case Exemplary = 'exemplary';
-    case PerverseIncentive = 'perverse_incentive';
-    case Gap = 'gap';
-    case Constraint = 'constraint';
     case Commitment = 'commitment';
+    case PerverseIncentive = 'perverse_incentive';
+    case Constraint = 'constraint';
+    case Gap = 'gap';
     case Window = 'window';
 
     public function getLabel(): string
