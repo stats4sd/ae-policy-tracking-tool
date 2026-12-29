@@ -146,13 +146,83 @@ it('fails the whole import for an unknown PLUT version', function () {
     expect(fn () => parse($b))->toThrow(UnsupportedSourceException::class, 'not supported');
 });
 
-it('fails with a clear message for an unknown project version', function () {
-    $path = AtlasiProjectBuilder::make()->version('99.0.1')->write();
+it('rejects a project version outside 26.x', function (string $version) {
+    $path = sample()->version($version)->write();
     $parser = new AtlastiProjectParser;
 
     expect($parser->supports($path))->toBeFalse()
-        ->and(fn () => $parser->parse($path))->toThrow(UnsupportedSourceException::class, '"99.0.1" is not supported');
+        ->and(fn () => $parser->parse($path))->toThrow(UnsupportedSourceException::class, "\"{$version}\" is not supported. Supported: 26.x.");
+})->with([
+    'older major' => '25.0.102',
+    'newer major' => '27.0.100',
+    'major that starts with 26' => '260.0.1',
+    'not a full version' => '26',
+]);
+
+it('accepts another 26.x version with a warning', function (string $version) {
+    $path = sample()->version($version)->write();
+    $parser = new AtlastiProjectParser;
+
+    $project = $parser->parse($path);
+
+    expect($parser->supports($path))->toBeTrue()
+        ->and($project->sourceVersion)->toBe($version)
+        ->and($project->quotations)->toHaveCount(3)
+        ->and($project->warnings)->toHaveCount(1)
+        ->and($project->warnings[0])->toContain("file version {$version}")->toContain('26.0.102');
+})->with([
+    'older patch' => '26.0.100',
+    'newer patch' => '26.0.103',
+    'newer minor' => '26.2.100',
+]);
+
+it('warns when the project was not saved by Atlas.ti for Windows', function (string $creator, string $shownAs) {
+    $project = parse(sample()->creator($creator));
+
+    expect($project->quotations)->toHaveCount(3)
+        ->and($project->warnings)->toHaveCount(1)
+        ->and($project->warnings[0])->toContain("saved by {$shownAs}");
+})->with([
+    'Mac' => ['ATLAS.ti for Mac', '"ATLAS.ti for Mac"'],
+    'not stated' => ['', 'an unknown application'],
+]);
+
+it('stops when the project has no codes', function () {
+    $builder = AtlasiProjectBuilder::make()->document('Doc', ['Some text.'])->quotation('Doc', 1, 1, 1, 4);
+
+    expect(fn () => parse($builder))->toThrow(UnsupportedSourceException::class, 'no codes were found');
 });
+
+it('stops when no quotation has a code', function () {
+    $builder = AtlasiProjectBuilder::make()->document('Doc', ['Some text.'])->code('C')->quotation('Doc', 1, 1, 1, 4);
+
+    expect(fn () => parse($builder))->toThrow(UnsupportedSourceException::class, 'no coded quotations were found in the project (1 quotation(s) without a code)');
+});
+
+it('stops when none of the coded quotations can be read', function () {
+    $builder = AtlasiProjectBuilder::make()->document('Doc', ['Some text.'])->code('C')->quotation('Doc', 1, 1, 1, 500, codes: ['C']);
+
+    expect(fn () => parse($builder))->toThrow(UnsupportedSourceException::class, 'none of its 1 coded quotation(s) could be read');
+});
+
+it('names the version of an empty project only when it is newer than the tested one', function (string $version, bool $isNamed) {
+    $path = AtlasiProjectBuilder::make()->version($version)->write();
+    $message = '';
+
+    try {
+        (new AtlastiProjectParser)->parse($path);
+    } catch (UnsupportedSourceException $exception) {
+        $message = $exception->getMessage();
+    }
+
+    expect($message)->toContain('nothing to import')
+        ->and(str_contains($message, "file version {$version}, which is newer than the tested version 26.0.102"))->toBe($isNamed);
+})->with([
+    'older' => ['26.0.99', false],
+    'tested' => ['26.0.102', false],
+    'newer patch' => ['26.0.103', true],
+    'newer minor' => ['26.1.0', true],
+]);
 
 it('says false from supports() for files that are not projects, without throwing', function () {
     $txt = tempnam(sys_get_temp_dir(), 'atlasti_');
