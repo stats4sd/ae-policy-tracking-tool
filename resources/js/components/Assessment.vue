@@ -108,7 +108,7 @@
                                             :options="
                                                 types?.map(
                                                     (type) => ({
-                                                        label: `( ${type.score} ) ${type.name}`,
+                                                        label: type.label,
                                                         value: type.id,
                                                     }),
                                                 ) ?? []
@@ -241,7 +241,7 @@
                         :key="type.id"
                         :value="type.id"
                     >
-                        ({{ type.score }}) {{ type.name }}
+                        {{ type.label }}
                     </option>
                 </select>
                 <p v-else class="text-sm text-gray-500">Loading scores…</p>
@@ -531,7 +531,7 @@ const renderPageContent = (page: DocumentPage): string => {
         kind: "h_start" | "h_end" | "s_start" | "s_end";
         id: number;
         extractId?: number | null;
-        color?: string;
+        verifiedColour?: string;
         globalSearchIndex?: number;
     }[] = [];
 
@@ -542,7 +542,7 @@ const renderPageContent = (page: DocumentPage): string => {
             kind: "h_start",
             id: idx,
             extractId: h.id || null,
-            color: h.color,
+            verifiedColour: h.verified_colour,
         });
         events.push({
             pos: h.end_offset,
@@ -640,7 +640,7 @@ const renderPageContent = (page: DocumentPage): string => {
         }
 
         if (ev.kind === "h_start") {
-            openTag("h", `<span class="doc-extract cursor-pointer" style="background-color: ${ev.color}" data-extract-id="${ev.extractId}">`);
+            openTag("h", `<span class="doc-extract cursor-pointer" style="background-color: ${ev.verifiedColour}" data-extract-id="${ev.extractId}">`);
         } else if (ev.kind === "s_start") {
             const globalIdx = ev.globalSearchIndex ?? ev.id;
             const cls =
@@ -763,8 +763,11 @@ const saveExtractEdits = async (): Promise<void> => {
 
 interface Score {
     id: number;
-    score: number;
+    score: number | null;
+    group: string | null;
+    description: string | null;
     name: string;
+    label: string;
 }
 
 const types = ref<UnwrapRef<Score[]> | null>(null);

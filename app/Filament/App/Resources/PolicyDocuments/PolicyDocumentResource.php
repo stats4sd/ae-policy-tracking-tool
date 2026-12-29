@@ -7,6 +7,7 @@ use App\Filament\App\Resources\PolicyDocuments\Pages\CreatePolicyDocument;
 use App\Filament\App\Resources\PolicyDocuments\Pages\EditPolicyDocument;
 use App\Filament\App\Resources\PolicyDocuments\Pages\ListPolicyDocuments;
 use App\Filament\App\Resources\PolicyDocuments\Pages\ReviewPolicyDocument;
+use App\Models\DocumentType;
 use App\Models\Language;
 use App\Models\PolicyDocument;
 use BackedEnum;
@@ -26,6 +27,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
@@ -60,6 +62,11 @@ class PolicyDocumentResource extends Resource
                             ->label('Additional Comments')
                             ->helperText('Any additional information about the document that may be relevant to the assessment.')
                             ->rows(5),
+                        Select::make('document_type_id')
+                            ->label('Document type')
+                            ->helperText('For example an act, a policy or a strategy.')
+                            ->options(fn () => DocumentType::orderBy('name')->pluck('name', 'id'))
+                            ->placeholder('Not specified'),
                         Select::make('language_id')
                             ->label('Language')
                             ->helperText('The language this document is written in. Defaults to the assessment language.')
@@ -104,6 +111,9 @@ class PolicyDocumentResource extends Resource
                     ->icon(fn (PolicyDocument $record): ?string => $record->processing ? 'heroicon-o-arrow-path' : null)
                     ->iconPosition(IconPosition::Before)
                     ->iconColor('info'),
+                TextColumn::make('documentType.name')
+                    ->label('Type')
+                    ->placeholder('—'),
                 TextColumn::make('language_id')
                     ->label('Language')
                     ->getStateUsing(function (PolicyDocument $record): string {
@@ -125,7 +135,9 @@ class PolicyDocumentResource extends Resource
 
             ])
             ->filters([
-                //
+                SelectFilter::make('document_type_id')
+                    ->label('Document type')
+                    ->options(fn () => DocumentType::orderBy('name')->pluck('name', 'id')),
             ])
             ->recordActions([
                 Action::make('review')

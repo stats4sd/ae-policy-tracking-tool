@@ -119,7 +119,6 @@ describe('GET /policy-documents/{document}/extracts', function () {
             'extract' => 'Some extract text',
             'start_offset' => 0,
             'end_offset' => 100,
-            'color' => 'lightblue',
             'automatic' => true,
             'verified' => false,
         ]);
@@ -129,7 +128,7 @@ describe('GET /policy-documents/{document}/extracts', function () {
             ->assertOk();
 
         $item = $response->json()[0];
-        expect($item)->toHaveKeys(['id', 'policy_document_id', 'page_number', 'extract', 'start_offset', 'end_offset', 'color', 'automatic', 'verified', 'search_terms', 'search_terms_list', 'priority_actions', 'score_id']);
+        expect($item)->toHaveKeys(['id', 'policy_document_id', 'page_number', 'extract', 'start_offset', 'end_offset', 'verified_colour', 'automatic', 'verified', 'search_terms', 'search_terms_list', 'priority_actions', 'score_id']);
     });
 
     it('includes priority actions in extract response', function () {
