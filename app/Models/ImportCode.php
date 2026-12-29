@@ -8,12 +8,25 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Carbon;
 
 /**
  * A code of the source project and what it is mapped to on the platform.
  *
  * @property ImportCodeTarget $target_type
  * @property ImportMatchStatus $match_status
+ * @property array<int, string>|null $group_names
+ * @property int $quotation_count
+ * @property string|null $proposed_code
+ * @property string|null $proposed_short_name
+ * @property string|null $proposed_name
+ * @property int|null $default_priority_action_id
+ * @property int|null $merge_into_import_code_id
+ * @property int|null $priority_action_id
+ * @property int|null $score_id
+ * @property string|null $match_reason
+ * @property Carbon|null $confirmed_at
+ * @property int|null $confirmed_by_id
  */
 class ImportCode extends Model
 {

@@ -14,6 +14,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A priority action of one assessment. Every assessment has its own list, copied from the default list when the
  * assessment is created. Never query this model without an assessment: use `$assessment->priorityActions()`.
+ *
+ * @property int $id
+ * @property int $assessment_id
+ * @property int $recommendation_id
+ * @property int|null $default_priority_action_id
+ * @property int|null $import_id
+ * @property string $code
+ * @property int $number
+ * @property string $name
+ * @property string $short_name
  */
 class PriorityAction extends Model
 {
@@ -54,6 +64,16 @@ class PriorityAction extends Model
     public function defaultPriorityAction(): BelongsTo
     {
         return $this->belongsTo(DefaultPriorityAction::class);
+    }
+
+    /**
+     * The import that created this priority action, if one did.
+     *
+     * @return BelongsTo<Import, $this>
+     */
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(Import::class);
     }
 
     public function recommendation(): BelongsTo

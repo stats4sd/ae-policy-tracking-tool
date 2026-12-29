@@ -7,7 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** A document of the source project. A second document with the same content points at the first through duplicate_of_id. */
+/**
+ * A document of the source project. A second document with the same content points at the first through duplicate_of_id.
+ *
+ * @property array<int, string>|null $group_names
+ * @property int|null $document_type_id
+ * @property bool $include
+ */
 class ImportDocument extends Model
 {
     use HasFactory;

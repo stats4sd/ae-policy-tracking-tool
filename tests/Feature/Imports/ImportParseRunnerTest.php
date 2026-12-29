@@ -8,6 +8,7 @@ use App\Imports\Data\ParsedProject;
 use App\Imports\ImportParseRunner;
 use App\Imports\ImportReportBuilder;
 use App\Imports\ImportStager;
+use App\Imports\Mapping\ImportAutoMapper;
 use App\Imports\ProjectParserRegistry;
 use App\Jobs\ParseImportJob;
 use App\Models\Import;
@@ -241,7 +242,7 @@ it('marks the import failed and rethrows an unexpected error', function () {
     });
     $file = sampleProject()->write();
     $import = newImport($file, ['source_format' => 'boom']);
-    $runner = new ImportParseRunner($registry, new ImportStager, new ImportReportBuilder);
+    $runner = new ImportParseRunner($registry, new ImportStager, new ImportReportBuilder, app(ImportAutoMapper::class));
 
     expect(fn () => $runner->run($import))->toThrow(RuntimeException::class, 'disk exploded');
     expect($import->fresh()->status)->toBe(ImportStatus::Failed)->and($import->fresh()->error)->toContain('disk exploded');

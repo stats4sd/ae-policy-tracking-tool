@@ -5,13 +5,14 @@ namespace App\Imports;
 use App\Enums\ImportStatus;
 use App\Imports\Data\ParsedProject;
 use App\Imports\Exceptions\UnsupportedSourceException;
+use App\Imports\Mapping\ImportAutoMapper;
 use App\Models\Import;
 use LogicException;
 use Throwable;
 
 /**
  * The parse stage of an import (spec 6.2): read the project file with the source adapter, write the staging rows
- * and the report, and move the import to "awaiting mapping". Used by the queued job and by the artisan command.
+ * and the report, propose a mapping for the codes and document groups, and move the import to "awaiting mapping". Used by the queued job and by the artisan command.
  * Safe to run again after a failure or an interrupted run.
  */
 class ImportParseRunner
@@ -20,6 +21,7 @@ class ImportParseRunner
         private readonly ProjectParserRegistry $registry,
         private readonly ImportStager $stager,
         private readonly ImportReportBuilder $reports,
+        private readonly ImportAutoMapper $mapper,
     ) {}
 
     /**
@@ -68,6 +70,8 @@ class ImportParseRunner
                 'report' => $report,
                 'parsed_at' => now(),
             ]);
+
+            $this->mapper->run($import);
         } catch (UnsupportedSourceException $e) {
             $this->fail($import, $e->getMessage());
         } catch (Throwable $e) {
