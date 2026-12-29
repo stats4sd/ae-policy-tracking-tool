@@ -18,7 +18,8 @@
                 <x-dashboard.score-bar :profile="$profile" height="h-3"/>
                 <p class="mt-auto text-xs text-gray-500">
                     {{ number_format($profile->scored()) }} scored · {{ number_format($profile->constraints) }} {{ Str::plural('constraint', $profile->constraints) }}
-                    · {{ $summary->documentCountOf($recommendation) }} {{ Str::plural('document', $summary->documentCountOf($recommendation)) }}
+                    <br>
+                    {{ $summary->documentCountOf($recommendation) }} {{ Str::plural('document', $summary->documentCountOf($recommendation)) }}
                     <br>
                     {{ $summary->priorityActionsWithEvidence($recommendation)->count() }} of {{ $summary->priorityActions($recommendation)->count() }} priority actions with evidence
                 </p>
@@ -26,6 +27,6 @@
         @endforeach
     </div>
     <div class="mt-4 border-t border-gray-100 pt-3">
-        <x-dashboard.score-legend :scores="Score::scaleNames()"/>
+        <x-dashboard.score-legend :scores="Score::scaleNames()" :aggregate="true"/>
     </div>
 </x-filament::section>

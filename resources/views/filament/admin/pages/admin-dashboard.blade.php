@@ -103,7 +103,7 @@
             @endif
         </x-filament::section>
 
-        <x-dashboard.score-legend :scores="$scoreNames" :constraint="true"/>
+        <x-dashboard.score-legend :scores="$scoreNames" :aggregate="true" :constraint="true"/>
 
         <div class="grid gap-6 lg:grid-cols-3">
             <x-filament::section class="header-dark dash-section" heading="NEEDS ATTENTION" description="Stalled means In Progress with no activity for {{ $stalledAfterDays }} days or more">

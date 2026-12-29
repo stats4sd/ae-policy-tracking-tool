@@ -1,4 +1,4 @@
-{{-- Title, jurisdiction and size of the assessment, with its description behind "Show overview". Needs x-data="{ showOverview }" on a parent. --}}
+{{-- Title, jurisdiction (unless the title already names it) and size of the assessment, with its description behind "Show overview". Needs x-data="{ showOverview }" on a parent. --}}
 @php($years = $summary->documents()->pluck('year')->filter())
 
 {{-- Header --}}
@@ -13,7 +13,7 @@
             @endif
         </div>
         <p class="text-sm text-gray-600">
-            @if($assessment->jurisdiction)
+            @if($assessment->jurisdiction && ! Str::contains($assessment->getFilamentName(), $assessment->jurisdiction->name, ignoreCase: true))
                 {{ $assessment->jurisdiction->name }} ·
             @endif
             {{ $summary->documents()->count() }} {{ Str::plural('policy document', $summary->documents()->count()) }}

@@ -50,12 +50,6 @@ enum OpeningType: string implements HasColor, HasIcon, HasLabel
         };
     }
 
-    /** Whether the kind is a heading of the country policy reports. The others are suggested by the tool. */
-    public function isReportHeading(): bool
-    {
-        return ! in_array($this, [self::Commitment, self::Window], true);
-    }
-
     /**
      * The kinds whose evidence can be listed as quotations, in the order of the evidence tabs. A gap is an absence
      * of quotations and a renewal window is a property of a document, so neither has quotations to list.
@@ -76,6 +70,18 @@ enum OpeningType: string implements HasColor, HasIcon, HasLabel
             self::Commitment => in_array($score->scalePlace(), [1, 2], true),
             self::Exemplary => in_array($score->scalePlace(), [3, 4, ScoreProfile::EXEMPLARY], true),
             self::Gap, self::Window => false,
+        };
+    }
+
+    /** How many quotations of a score profile are evidence for an opening of this kind. */
+    public function evidenceCountIn(ScoreProfile $profile): int
+    {
+        return match ($this) {
+            self::PerverseIncentive => $profile->regressive(),
+            self::Constraint => $profile->constraints,
+            self::Commitment => $profile->commitments(),
+            self::Exemplary => $profile->delivery(),
+            self::Gap, self::Window => 0,
         };
     }
 

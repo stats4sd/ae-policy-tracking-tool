@@ -1,3 +1,5 @@
+@use('App\Models\Score')
+
 {{-- Priority action grid --}}
 <x-filament::section class="header-dark dash-section" heading="PRIORITY ACTIONS"
                      description="Score and score mix of each priority action of this assessment. Select one to see the detail.">
@@ -16,15 +18,18 @@
                                 wire:click="selectPriorityAction('{{ $priorityAction->code }}')"
                                 title="PA {{ $priorityAction->code }}: {{ $priorityAction->display_name }}"
                                 @class([
-                                    'flex h-16 w-28 flex-col justify-between border p-1.5 text-left',
-                                    'border-gray-200 bg-white hover:border-primary-400' => $profile->hasEvidence(),
+                                    'flex h-24 w-44 flex-col justify-between gap-1 border p-1.5 text-left',
+                                    'border-gray-200 bg-white hover:border-dark-title-block' => $profile->hasEvidence(),
                                     'dash-gap-cell border-gray-200' => ! $profile->hasEvidence(),
-                                    'ring-2 ring-primary-600 ring-offset-1' => $priorityAction->is($this->selectedPriorityAction),
+                                    'ring-2 ring-dark-title-block ring-offset-1' => $priorityAction->is($this->selectedPriorityAction),
                                 ])>
-                            <span class="flex items-center justify-between font-mono text-xs">
-                                {{ $priorityAction->code }}
+                            <span class="flex items-start justify-between gap-1.5">
+                                <span class="line-clamp-2 text-xs leading-tight font-medium text-gray-800">
+                                    <span class="font-mono font-normal text-gray-500">{{ $priorityAction->code }}</span>
+                                    {{ $priorityAction->display_name }}
+                                </span>
                                 @if($profile->scored() > 0)
-                                    <x-dashboard.score-chip :score="$profile->score()" class="h-4 w-7"/>
+                                    <x-dashboard.score-chip :score="$profile->score()" class="h-4 w-7 shrink-0"/>
                                 @endif
                             </span>
                             @if($profile->hasEvidence())
@@ -40,5 +45,8 @@
                 </div>
             </div>
         @endforeach
+    </div>
+    <div class="mt-4 border-t border-gray-100 pt-3">
+        <x-dashboard.score-legend :scores="Score::scaleNames()" :aggregate="true" :compact="true"/>
     </div>
 </x-filament::section>

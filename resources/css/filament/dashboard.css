@@ -23,7 +23,11 @@
 .score-bg-n3 { background-color: var(--score-n3); }
 .score-bg-n2 { background-color: var(--score-n2); }
 .score-bg-n1 { background-color: var(--score-n1); }
-.score-bg-0 { background-color: var(--score-0); }
+/* An aggregate score of 0 is support cancelled by a regressive score of the same size, so it shows both sides. */
+.score-bg-0 {
+    background: linear-gradient(115deg, var(--score-4) 50%, var(--score-n4) 50%);
+    text-shadow: 0 0 2px rgb(0 0 0 / 0.7);
+}
 .score-bg-1 { background-color: var(--score-1); }
 .score-bg-2 { background-color: var(--score-2); }
 .score-bg-3 { background-color: var(--score-3); }
@@ -48,8 +52,8 @@
     background-color: #3A7898;
 }
 
-.dash-section.header-dark .fi-section-header h3,
-.dash-section.header-dark .fi-section-header p,
+.dash-section.header-dark .fi-section-header .fi-section-header-heading,
+.dash-section.header-dark .fi-section-header .fi-section-header-description,
 .dash-section.header-dark .fi-section-header button {
     color: #f9fafb;
 }

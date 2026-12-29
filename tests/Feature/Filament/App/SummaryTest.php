@@ -62,11 +62,44 @@ it('shows the regressive quotations of a priority action selected from a pervers
         ->assertSee('Farmers will be supported to diversify.');
 });
 
+it('lists the kind of evidence with the most quotations until the reader chooses one', function () {
+    $action = ScoredEvidence::priorityAction($this->assessment, '3.3');
+    $other = ScoredEvidence::priorityAction($this->assessment, '3.4');
+    [$regressive] = ScoredEvidence::quotations($this->document, $action, [-3, 2, 1]);
+    $regressive->update(['extract' => 'Only certified seed may be sold.']);
+    ScoredEvidence::quotations($this->document, $other, [-2]);
+
+    livewire(Summary::class)
+        ->call('selectPriorityAction', '3.3')
+        ->assertSet('shownEvidence', OpeningType::Commitment)
+        ->assertDontSee('Only certified seed may be sold.')
+        ->call('showEvidence', OpeningType::PerverseIncentive->value)
+        ->assertSee('Only certified seed may be sold.')
+        ->call('selectPriorityAction', '3.4')
+        ->assertSet('evidence', null)
+        ->assertSet('shownEvidence', OpeningType::PerverseIncentive);
+});
+
+it('says how many quotations are left out only when the list is cut short', function () {
+    $action = ScoredEvidence::priorityAction($this->assessment, '3.3');
+    ScoredEvidence::quotations($this->document, $action, array_fill(0, Summary::EVIDENCE_LIMIT, 2));
+
+    livewire(Summary::class)
+        ->call('selectPriorityAction', '3.3')
+        ->assertDontSee('Showing '.Summary::EVIDENCE_LIMIT.' of');
+
+    ScoredEvidence::quotations($this->document, $action, [2]);
+
+    livewire(Summary::class)
+        ->call('selectPriorityAction', '3.3')
+        ->assertSee('Showing '.Summary::EVIDENCE_LIMIT.' of '.(Summary::EVIDENCE_LIMIT + 1).' quotations');
+});
+
 it('opens when the address names a kind of evidence that does not exist', function () {
     Livewire::withQueryParams(['evidence' => 'nonsense'])
         ->test(Summary::class)
         ->assertSuccessful()
-        ->assertSet('evidence', OpeningType::PerverseIncentive);
+        ->assertSet('evidence', null);
 });
 
 describe('recommended actions', function () {

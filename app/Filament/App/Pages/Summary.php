@@ -84,18 +84,14 @@ class Summary extends Page implements HasTable
     public ?string $selectedPriorityActionCode = null;
 
     /**
-     * The kind of opening whose quotations are listed for the selected priority action. Nullable so that a value
-     * in the address that is not a kind of opening is dropped instead of failing the page.
+     * The kind of opening the reader chose to list quotations of for the selected priority action. While it is
+     * null, the kind with the most quotations is listed: see shownEvidence(). A value in the address that is not
+     * a kind of opening also ends up null, instead of failing the page.
      */
     #[Url]
-    public ?OpeningType $evidence = OpeningType::PerverseIncentive;
+    public ?OpeningType $evidence = null;
 
     public bool $allDocuments = false;
-
-    public function mount(): void
-    {
-        $this->evidence ??= OpeningType::PerverseIncentive;
-    }
 
     /**
      * Whether the recommended actions can be changed now. Every write on the page checks this, so it is the one
@@ -109,6 +105,7 @@ class Summary extends Page implements HasTable
     public function selectPriorityAction(string $code, ?string $openingType = null): void
     {
         $this->selectedPriorityActionCode = $code;
+        $this->evidence = null;
 
         if ($openingType !== null) {
             $this->showEvidence($openingType);
@@ -167,14 +164,33 @@ class Summary extends Page implements HasTable
     }
 
     /**
-     * The quotations of the selected priority action that are evidence for the kind of opening chosen.
+     * The kind of opening whose quotations are listed for the selected priority action: the one the reader chose,
+     * or else the one with the most quotations. Kinds with as many quotations go to the strongest evidence.
+     */
+    #[Computed]
+    public function shownEvidence(): OpeningType
+    {
+        if ($this->evidence !== null) {
+            return $this->evidence;
+        }
+
+        $profile = $this->summary->profileOf($this->selectedPriorityAction);
+
+        return collect(OpeningType::withQuotations())
+            ->reverse()
+            ->sortByDesc(fn (OpeningType $openingType) => $openingType->evidenceCountIn($profile))
+            ->first();
+    }
+
+    /**
+     * The quotations of the selected priority action that are evidence for the kind of opening shown.
      *
      * @return EloquentCollection<int, Extract>
      */
     #[Computed]
     public function quotations(): EloquentCollection
     {
-        return $this->summary->quotations($this->selectedPriorityAction, $this->evidence, self::EVIDENCE_LIMIT);
+        return $this->summary->quotations($this->selectedPriorityAction, $this->shownEvidence, self::EVIDENCE_LIMIT);
     }
 
     /**

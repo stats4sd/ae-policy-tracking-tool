@@ -12,9 +12,6 @@
                     <div>
                         <x-filament::badge :color="$type->getColor()" :icon="$type->getIcon()">{{ $type->getLabel() }}</x-filament::badge>
                         <p class="mt-1 text-xs text-gray-600">{{ $type->getDescription() }}</p>
-                        @if(! $type->isReportHeading())
-                            <p class="text-[10px] uppercase tracking-wide text-gray-400">Suggested by the tool</p>
-                        @endif
                     </div>
                     <span class="text-lg font-semibold text-gray-900 tabular-nums">{{ $entries->count() }}</span>
                 </div>

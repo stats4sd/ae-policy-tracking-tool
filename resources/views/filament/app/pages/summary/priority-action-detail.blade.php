@@ -1,5 +1,4 @@
 @use('App\Enums\OpeningType')
-@use('App\Filament\App\Pages\Summary')
 @use('App\Models\Score')
 @use('App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource')
 
@@ -26,8 +25,8 @@
                             <div class="mt-2 grid grid-cols-9 gap-1 text-center">
                                 @foreach($profile->counts as $score => $count)
                                     <div title="{{ $scores[$score] ?? '' }}">
-                                        <x-dashboard.score-chip :score="$score" class="h-5 w-full"/>
-                                        <div class="mt-0.5 text-xs tabular-nums text-gray-600">{{ $count }}</div>
+                                        <x-dashboard.score-chip :score="$score" @class(['h-5 w-full', 'opacity-40' => $count === 0])/>
+                                        <div @class(['mt-0.5 text-xs tabular-nums', $count === 0 ? 'text-gray-300' : 'text-gray-600'])>{{ $count }}</div>
                                     </div>
                                 @endforeach
                             </div>
@@ -46,7 +45,7 @@
                             <div class="space-y-2">
                                 @foreach($this->selectedDocuments as $document)
                                     @php($documentProfile = $summary->profileOf($document, $selected))
-                                    <div class="grid grid-cols-[12rem_1fr_2.5rem_2rem] items-center gap-2 text-sm">
+                                    <div class="grid grid-cols-[20rem_1fr_2.5rem_2rem] items-center gap-2 text-sm">
                                         <a class="truncate text-gray-700 hover:text-primary-600" title="{{ $document->display_title }}"
                                            href="{{ PolicyDocumentResource::getUrl('review', ['record' => $document]) }}">{{ $document->display_title }}</a>
                                         <x-dashboard.score-bar :profile="$documentProfile" height="h-3"/>
@@ -81,10 +80,11 @@
                                 <button type="button" wire:click="showEvidence('{{ $kind->value }}')"
                                         @class([
                                             'border px-2.5 py-1 text-xs font-medium',
-                                            'border-gray-900 bg-gray-900 text-white' => $this->evidence === $kind,
-                                            'border-gray-300 bg-white text-gray-700 hover:border-gray-500' => $this->evidence !== $kind,
+                                            'border-gray-900 bg-gray-900 text-white' => $this->shownEvidence === $kind,
+                                            'border-gray-300 bg-white text-gray-700 hover:border-gray-500' => $this->shownEvidence !== $kind,
                                         ])>
                                     {{ $kind->getEvidenceLabel() }}
+                                    <span class="ml-1 font-normal tabular-nums opacity-70">{{ number_format($kind->evidenceCountIn($profile)) }}</span>
                                 </button>
                             @endforeach
                         </div>
@@ -109,7 +109,9 @@
                                     </li>
                                 @endforeach
                             </ul>
-                            <p class="mt-2 text-xs text-gray-500">Up to {{ Summary::EVIDENCE_LIMIT }} quotations are shown.</p>
+                            @if($this->shownEvidence->evidenceCountIn($profile) > $this->quotations->count())
+                                <p class="mt-2 text-xs text-gray-500">Showing {{ $this->quotations->count() }} of {{ number_format($this->shownEvidence->evidenceCountIn($profile)) }} quotations.</p>
+                            @endif
                         @endif
                     </div>
                 </div>
