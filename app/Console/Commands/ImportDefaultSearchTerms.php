@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 class ImportDefaultSearchTerms extends Command
 {
     protected $signature = 'app:import-default-search-terms
-                            {--path= : Path to the CSV file (defaults to database/data/search_terms_long.csv)}';
+                            {--path= : Path to the CSV file (defaults to database/data/search_terms_combined.csv)}';
 
     protected $description = 'Import default search terms from CSV, replacing all existing entries';
 
