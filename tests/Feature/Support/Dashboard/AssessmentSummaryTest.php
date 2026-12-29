@@ -1,0 +1,147 @@
+<?php
+
+use App\Enums\OpeningType;
+use App\Models\Assessment;
+use App\Models\Extract;
+use App\Models\PolicyDocument;
+use App\Support\Dashboard\AssessmentSummary;
+use App\Support\Dashboard\EntryPointFinder;
+use Tests\Support\ScoredEvidence;
+
+beforeEach(function () {
+    ScoredEvidence::scale();
+
+    $this->assessment = Assessment::factory()->create(['year' => 2026]);
+    $this->document = PolicyDocument::factory()->create(['assessment_id' => $this->assessment->id]);
+});
+
+describe('scores', function () {
+    it('scores a recommendation from the quotations of all its priority actions', function () {
+        ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '3.1'), [2, 3]);
+        ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '3.2'), [5, -2, 'constraint']);
+
+        $recommendation = AssessmentSummary::for($this->assessment)->recommendations()[3];
+
+        expect($recommendation['profile']->score())->toBe(2)
+            ->and($recommendation['profile']->constraints)->toBe(1)
+            ->and($recommendation['priority_actions'])->toBe(2)
+            ->and($recommendation['evidenced'])->toBe(2);
+    });
+
+    it('gives the index as the mean of the five recommendation scores, counting those without evidence as 0', function () {
+        ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '1.1'), [4]);
+        ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '2.1'), [-1]);
+
+        expect(AssessmentSummary::for($this->assessment)->index())->toBe(0.6);
+    });
+
+    it('has no index when nothing is scored', function () {
+        ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '1.1'), [null, 'constraint']);
+
+        expect(AssessmentSummary::for($this->assessment)->index())->toBeNull();
+    });
+
+    it('counts only verified quotations of its own assessment', function () {
+        $action = ScoredEvidence::priorityAction($this->assessment, '1.1');
+        ScoredEvidence::quotations($this->document, $action, [3]);
+
+        $automatic = Extract::factory()->automatic()->create(['policy_document_id' => $this->document->id]);
+        $automatic->priorityActions()->attach($action->id, ['score_id' => null]);
+
+        [$deleted] = ScoredEvidence::quotations($this->document, $action, [-4]);
+        $deleted->delete();
+
+        $other = Assessment::factory()->create();
+        ScoredEvidence::quotations(
+            PolicyDocument::factory()->create(['assessment_id' => $other->id]),
+            ScoredEvidence::priorityAction($other, '1.1'),
+            [-4],
+        );
+
+        $profile = AssessmentSummary::for($this->assessment)->overall();
+
+        expect($profile->total())->toBe(1)
+            ->and($profile->score())->toBe(3);
+    });
+
+    it('counts a quotation once in a recommendation when it is linked to two of its priority actions', function () {
+        $first = ScoredEvidence::priorityAction($this->assessment, '1.1');
+        $second = ScoredEvidence::priorityAction($this->assessment, '1.2');
+        [$extract] = ScoredEvidence::quotations($this->document, $first, [2]);
+        $extract->priorityActions()->attach($second->id, ['score_id' => $extract->priorityActions()->first()->pivot->score_id]);
+
+        $summary = AssessmentSummary::for($this->assessment);
+
+        expect($summary->recommendations()[1]['profile']->total())->toBe(1)
+            ->and($summary->priorityActions()[$first->id]['profile']->total())->toBe(1)
+            ->and($summary->priorityActions()[$second->id]['profile']->total())->toBe(1);
+    });
+
+    it('scores each document by recommendation from its own quotations', function () {
+        $action = ScoredEvidence::priorityAction($this->assessment, '4.1');
+        $second = PolicyDocument::factory()->create(['assessment_id' => $this->assessment->id]);
+        ScoredEvidence::quotations($this->document, $action, [4]);
+        ScoredEvidence::quotations($second, $action, [1, -3]);
+
+        $documents = AssessmentSummary::for($this->assessment)->documents()->keyBy('id');
+
+        expect($documents[$this->document->id]['by_recommendation'][4]->score())->toBe(4)
+            ->and($documents[$second->id]['by_recommendation'][4]->score())->toBe(-2);
+    });
+
+    it('lists the quotations behind a score, most regressive first', function () {
+        $action = ScoredEvidence::priorityAction($this->assessment, '3.1');
+        ScoredEvidence::quotations($this->document, $action, [-1, -4, 2]);
+
+        $quotations = AssessmentSummary::for($this->assessment)->quotations($action->id, [-4, -3, -2, -1]);
+
+        expect($quotations->pluck('score')->map(fn ($score) => (int) $score)->all())->toBe([-4, -1]);
+    });
+});
+
+describe('entry points', function () {
+    it('finds what to reform, deliver, unblock, build on and fill', function () {
+        $regressive = ScoredEvidence::priorityAction($this->assessment, '3.1');
+        $commitments = ScoredEvidence::priorityAction($this->assessment, '3.2');
+        $strong = ScoredEvidence::priorityAction($this->assessment, '4.1');
+        $silent = ScoredEvidence::priorityAction($this->assessment, '5.1');
+        ScoredEvidence::quotations($this->document, $regressive, [3, -3, 'constraint', 'constraint', 'constraint']);
+        ScoredEvidence::quotations($this->document, $commitments, [1, 2, 2, 2, 3]);
+        ScoredEvidence::quotations($this->document, $strong, [4, 4, 5, 3, 3]);
+
+        $entries = collect((new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all())
+            ->map(fn ($found) => $found->pluck('priority_action_id')->all());
+
+        expect($entries[OpeningType::Reform->value])->toBe([$regressive->id])
+            ->and($entries[OpeningType::Deliver->value])->toBe([$commitments->id])
+            ->and($entries[OpeningType::Unblock->value])->toBe([$regressive->id])
+            ->and($entries[OpeningType::BuildOn->value])->toBe([$strong->id])
+            ->and($entries[OpeningType::FillGap->value])->toBe([$silent->id]);
+    });
+
+    it('puts the most severe regressive evidence first', function () {
+        $mild = ScoredEvidence::priorityAction($this->assessment, '3.1');
+        $severe = ScoredEvidence::priorityAction($this->assessment, '3.2');
+        ScoredEvidence::quotations($this->document, $mild, [-1, -1, -1, 2, 2]);
+        ScoredEvidence::quotations($this->document, $severe, [-4, 2, 2, 2, 2]);
+
+        $reform = (new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all()[OpeningType::Reform->value];
+
+        expect($reform->pluck('priority_action_id')->all())->toBe([$severe->id, $mild->id]);
+    });
+
+    it('finds the policies that end around the assessment year', function (?int $endYear, bool $isWindow) {
+        $this->document->update(['end_year' => $endYear]);
+        ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '1.1'), [2]);
+
+        $windows = (new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all()[OpeningType::Window->value];
+
+        expect($windows->pluck('policy_document_id')->all())->toBe($isWindow ? [$this->document->id] : []);
+    })->with([
+        'ended two years before' => [2024, false],
+        'ended last year' => [2025, true],
+        'ends in two years' => [2028, true],
+        'ends in three years' => [2029, false],
+        'no end year' => [null, false],
+    ]);
+});

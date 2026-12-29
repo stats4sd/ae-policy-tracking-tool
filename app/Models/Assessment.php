@@ -106,6 +106,16 @@ class Assessment extends Team implements HasName
         return $this->hasMany(PolicyDocument::class);
     }
 
+    /**
+     * The next steps for national policy that the team wrote for the summary, in display order.
+     *
+     * @return HasMany<RecommendedAction, $this>
+     */
+    public function recommendedActions(): HasMany
+    {
+        return $this->hasMany(RecommendedAction::class)->ordered();
+    }
+
     /** @return HasMany<Import, $this> */
     public function imports(): HasMany
     {
