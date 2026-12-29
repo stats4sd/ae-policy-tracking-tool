@@ -108,7 +108,7 @@
                                             :options="
                                                 types?.map(
                                                     (type) => ({
-                                                        label: `( ${type.score} ) ${type.name}`,
+                                                        label: type.label,
                                                         value: type.id,
                                                     }),
                                                 ) ?? []
@@ -125,6 +125,8 @@
                 <!-- Collapsible Extracts Card -->
                 <ExtractsSidebar
                     :extracts="filteredExtracts"
+                    :scores="types ?? []"
+                    :priority-action-codes="priorityActionCodes"
                     v-model:currentExtractId="currentExtractId"
                     @edit-extract="editExtract"
                     @delete-extract="deleteExtract"
@@ -199,7 +201,7 @@
                         currentExtract
                             ? currentExtract.extract
                             : currentSelection
-                              ? currentSelection.toString()
+                              ? selectedText(currentSelection)
                               : ""
                     }}"
                 </div>
@@ -227,26 +229,6 @@
             </div>
         </div>
         <div class="p-4">
-            <!-- Score assignment -->
-            <div class="w-full bg-gray-100 p-4 rounded-md mt-4">
-                <label class="block mb-2 font-semibold">Extract Score</label>
-                <select
-                    v-if="types"
-                    v-model="extractTypeId"
-                    class="w-full bg-white border border-gray-300 rounded-md px-4 py-2"
-                >
-                    <option :value="null">— No score assigned —</option>
-                    <option
-                        v-for="type in types"
-                        :key="type.id"
-                        :value="type.id"
-                    >
-                        ({{ type.score }}) {{ type.name }}
-                    </option>
-                </select>
-                <p v-else class="text-sm text-gray-500">Loading scores…</p>
-            </div>
-
             <div
                 v-if="!currentExtract"
                 class="w-full bg-gray-100 p-4 rounded-md mt-4"
@@ -306,12 +288,12 @@
                                     recommendation.priority_actions.map(
                                         (action) => ({
                                             label:
-                                                action.id + ': ' + action.name,
+                                                action.code + ': ' + action.name,
                                             value: action.id,
                                         }),
                                     )
                                 "
-                                v-model="extractPriorityActions"
+                                v-model="extractPriorityActionIds"
                             />
                         </FormKit>
                     </div>
@@ -326,9 +308,49 @@
                         v-for="actionId in selectedPriorityActions"
                         :key="actionId"
                     >
-                        {{ actionId }}: {{ recommendations.find((rec) => rec.priority_actions.some((pa) => pa.id === actionId))?.priority_actions.find((pa) => pa.id === actionId)?.name }}
+                        {{ priorityActionCode(actionId) }}: {{ priorityActionName(actionId) }}
                     </li>
                 </ul>
+            </div>
+            <!-- Score assignment: one score for each priority action -->
+            <div class="w-full bg-gray-100 p-4 rounded-md mt-4">
+                <label class="block mb-2 font-semibold"
+                    >Score for each priority action</label
+                >
+                <p
+                    v-if="extractPriorityActions.length === 0"
+                    class="text-sm text-gray-500"
+                >
+                    Choose a priority action above to give it a score.
+                </p>
+                <p v-else-if="!types" class="text-sm text-gray-500">
+                    Loading scores…
+                </p>
+                <template v-else>
+                    <div
+                        v-for="link in extractPriorityActions"
+                        :key="link.priority_action_id"
+                        class="mb-3"
+                    >
+                        <label class="block text-sm mb-1">
+                            {{ priorityActionCode(link.priority_action_id) }}: {{ priorityActionName(link.priority_action_id) }}
+                        </label>
+                        <select
+                            v-model="link.score_id"
+                            class="w-full bg-white border border-gray-300 rounded-md px-4 py-2"
+                        >
+                            <option :value="null">— No score assigned —</option>
+                            <option
+                                v-for="type in types"
+                                :key="type.id"
+                                :value="type.id"
+                                :title="type.description ?? ''"
+                            >
+                                {{ type.label }}
+                            </option>
+                        </select>
+                    </div>
+                </template>
             </div>
         </div>
         <div class="text-right py-4">
@@ -363,6 +385,7 @@
 
 <script setup lang="ts">
 import {
+    computed,
     defineProps,
     onMounted,
     type Ref,
@@ -412,7 +435,7 @@ const loadDocumentPages = async (id: number): Promise<void> => {
 
 onMounted(async (): Promise<void> => {
     await loadDocumentPages(documentId.value);
-    await loadRecommendations();
+    await loadRecommendations(documentId.value);
     await loadTypes();
 
     updateFilteredExtracts();
@@ -425,8 +448,9 @@ const {
     currentExtractId,
     showModal,
     extractPriorityActions,
-    extractTypeId,
+    extractPriorityActionIds,
     confirmExtract,
+    selectedText,
     focusCurrentExtract,
     editExtract,
     saveExtract,
@@ -451,6 +475,8 @@ const {
 const {
     recommendations,
     loadRecommendations,
+    findPriorityAction,
+    priorityActionCode,
     showRecommendationsSidebar,
     selectedPriorityActions,
 } = usePriorityActions();
@@ -462,15 +488,11 @@ watch(
             showModal.value = true;
             currentExtract.value = null;
             currentExtractId.value = null;
-
-            // if priority actions are selected for filtering, pre-fill the form
-            if (selectedPriorityActions.value) {
-                extractPriorityActions.value = [
-                    ...selectedPriorityActions.value,
-                ];
-            } else {
-                extractPriorityActions.value = [];
-            }
+            // a new extract starts with no scores, whatever was in the form before.
+            // If priority actions are selected for filtering, pre-fill the form with them.
+            extractPriorityActions.value = (selectedPriorityActions.value ?? []).map(
+                (id) => ({ priority_action_id: id, score_id: null }),
+            );
         } else {
             // no selection
             showModal.value = false;
@@ -479,8 +501,22 @@ watch(
     { immediate: true },
 );
 
+const priorityActionName = (actionId: number): string | undefined =>
+    findPriorityAction(actionId)?.name;
+
+// id => code, for the sidebar badges
+const priorityActionCodes = computed<Record<number, string>>(() => {
+    const codes: Record<number, string> = {};
+    for (const rec of recommendations.value) {
+        for (const pa of rec.priority_actions) {
+            codes[pa.id] = pa.code;
+        }
+    }
+    return codes;
+});
+
 const showTypeScoreSidebar = ref<boolean>(false);
-const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches Extract.score_id)
+const selectedTypeScore = ref<number[]>([]); // holds score record IDs (matches the score_id of Extract.priority_actions)
 
 // filter extracts by priority action
 const filteredExtracts = ref<Extract[]>([]);
@@ -489,13 +525,22 @@ const updateFilteredExtracts = () => {
     filteredExtracts.value = extracts.value.filter((h) => {
         const matchesPriorityAction =
             selectedPriorityActions.value.length === 0 ||
-            h.priority_actions.some((id) =>
-                selectedPriorityActions.value.includes(id),
+            h.priority_actions.some((link) =>
+                selectedPriorityActions.value.includes(link.priority_action_id),
             );
 
+        // A score belongs to a priority action. When priority actions are selected, only their
+        // scores count. Otherwise any of the extract's scores can match.
+        const scoreIds = h.priority_actions
+            .filter(
+                (link) =>
+                    selectedPriorityActions.value.length === 0 ||
+                    selectedPriorityActions.value.includes(link.priority_action_id),
+            )
+            .map((link) => link.score_id);
         const matchesTypeScore =
             selectedTypeScore.value.length === 0 ||
-            selectedTypeScore.value.includes(h.score_id);
+            scoreIds.some((id) => id != null && selectedTypeScore.value.includes(id));
 
         return matchesPriorityAction && matchesTypeScore;
     });
@@ -513,7 +558,16 @@ const renderPageContent = (page: DocumentPage): string => {
     const text = page.content || "";
 
     // Filter extracts and search matches for this page
-    const pageExtracts = filteredExtracts.value.filter(h => h.page_number === page.page_number);
+    // An extract can cross pages: it covers this page when the page lies between its first and last page.
+    const pageExtracts = filteredExtracts.value
+        .filter(h => h.page_number <= page.page_number && (h.end_page_number ?? h.page_number) >= page.page_number)
+        .map(h => ({
+            ...h,
+            // first page: from the start offset, later pages: from the top of the page
+            start_offset: h.page_number === page.page_number ? h.start_offset : 0,
+            // last page: to the end offset, earlier pages: to the end of the page
+            end_offset: (h.end_page_number ?? h.page_number) === page.page_number ? h.end_offset : text.length,
+        }));
     const pageSearchMatches = searchMatches.value.filter(m => m.page_number === page.page_number);
 
     const events: {
@@ -521,7 +575,7 @@ const renderPageContent = (page: DocumentPage): string => {
         kind: "h_start" | "h_end" | "s_start" | "s_end";
         id: number;
         extractId?: number | null;
-        color?: string;
+        verifiedColour?: string;
         globalSearchIndex?: number;
     }[] = [];
 
@@ -532,7 +586,7 @@ const renderPageContent = (page: DocumentPage): string => {
             kind: "h_start",
             id: idx,
             extractId: h.id || null,
-            color: h.color,
+            verifiedColour: h.verified_colour,
         });
         events.push({
             pos: h.end_offset,
@@ -574,43 +628,79 @@ const renderPageContent = (page: DocumentPage): string => {
 
     let out = "";
     let p = 0;
-    const openStack: string[] = [];
+
+    // Open highlight and search spans. `open` is false while a span is closed at a paragraph break.
+    const openStack: { kind: "h" | "s"; html: string; open: boolean }[] = [];
 
     const closeTag = () => {
         const tag = openStack.pop();
-        if (tag) out += "</span>";
+        if (tag?.open) out += "</span>";
+    };
+
+    const openTag = (kind: "h" | "s", html: string) => {
+        reopenAll();
+        out += html;
+        openStack.push({ kind, html, open: true });
+    };
+
+    const reopenAll = () => {
+        for (const tag of openStack) {
+            if (!tag.open) {
+                out += tag.html;
+                tag.open = true;
+            }
+        }
+    };
+
+    // marked() turns each paragraph into its own block, so a span that stays open across a blank
+    // line would be cut off at the end of the first paragraph. Close the open spans before a
+    // line break and reopen them, with the same attributes, when text follows.
+    const emitText = (from: number, to: number) => {
+        const parts = text.slice(from, to).split(/(\n+)/);
+        let pos = from;
+        for (const part of parts) {
+            if (part === "") continue;
+            if (part.startsWith("\n")) {
+                for (let i = openStack.length - 1; i >= 0; i--) {
+                    if (openStack[i].open) {
+                        out += "</span>";
+                        openStack[i].open = false;
+                    }
+                }
+                out += part;
+            } else {
+                reopenAll();
+                out += `<span data-offset="${pos}">${escapeHtml(part)}</span>`;
+            }
+            pos += part.length;
+        }
     };
 
     for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         if (ev.pos > p) {
-            const chunk = text.slice(p, ev.pos);
-            if (chunk.length > 0) {
-                out += `<span data-offset="${p}">${escapeHtml(chunk)}</span>`;
-            }
+            emitText(p, ev.pos);
             p = ev.pos;
         }
 
         if (ev.kind === "h_start") {
-            out += `<span class="doc-extract cursor-pointer" style="background-color: ${ev.color}" data-extract-id="${ev.extractId}">`;
-            openStack.push("h");
+            openTag("h", `<span class="doc-extract cursor-pointer" style="background-color: ${ev.verifiedColour}" data-extract-id="${ev.extractId}">`);
         } else if (ev.kind === "s_start") {
             const globalIdx = ev.globalSearchIndex ?? ev.id;
             const cls =
                 globalIdx === currentSearchIndex.value
                     ? "search-result search-current"
                     : "search-result";
-            out += `<span class="${cls}" data-search-index="${globalIdx}" style="background-color: rgba(173,216,230,0.6)">`;
-            openStack.push("s");
+            openTag("s", `<span class="${cls}" data-search-index="${globalIdx}" style="background-color: rgba(173,216,230,0.6)">`);
         } else if (ev.kind === "s_end") {
             while (openStack.length) {
-                const top = openStack[openStack.length - 1];
+                const top = openStack[openStack.length - 1].kind;
                 closeTag();
                 if (top === "s") break;
             }
         } else if (ev.kind === "h_end") {
             while (openStack.length) {
-                const top = openStack[openStack.length - 1];
+                const top = openStack[openStack.length - 1].kind;
                 closeTag();
                 if (top === "h") break;
             }
@@ -619,8 +709,7 @@ const renderPageContent = (page: DocumentPage): string => {
 
     // remaining tail
     if (p < text.length) {
-        const tail = text.slice(p);
-        out += `<span data-offset="${p}">${escapeHtml(tail)}</span>`;
+        emitText(p, text.length);
     }
 
     // close any remaining open tags
@@ -718,8 +807,11 @@ const saveExtractEdits = async (): Promise<void> => {
 
 interface Score {
     id: number;
-    score: number;
+    score: number | null;
+    group: string | null;
+    description: string | null;
     name: string;
+    label: string;
 }
 
 const types = ref<UnwrapRef<Score[]> | null>(null);

@@ -2,6 +2,7 @@
 
 use App\Enums\AssessmentStatus;
 use App\Models\Assessment;
+use App\Models\DefaultPriorityAction;
 use App\Models\DefaultSearchTerm;
 use App\Models\Extract;
 use App\Models\Invite;
@@ -24,18 +25,19 @@ describe('Assessment model', function () {
 
     it('creates search terms from default search terms on creation', function () {
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $default = DefaultPriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
         DefaultSearchTerm::factory()->create([
-            'priority_action_id' => $priorityAction->id,
+            'default_priority_action_id' => $default->id,
             'phrase' => ['en' => 'agroecology'],
         ]);
 
         $assessment = Assessment::factory()->create();
+        $copy = $assessment->priorityActions()->sole();
 
         expect($assessment->searchTerms()->count())->toBe(1);
         $this->assertDatabaseHas('search_terms', [
             'assessment_id' => $assessment->id,
-            'priority_action_id' => $priorityAction->id,
+            'priority_action_id' => $copy->id,
         ]);
     });
 
@@ -100,7 +102,7 @@ describe('Assessment model', function () {
     it('has many statements', function () {
         $assessment = Assessment::factory()->create();
         $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
         Statement::factory()->count(2)->create([
             'assessment_id' => $assessment->id,
             'priority_action_id' => $priorityAction->id,

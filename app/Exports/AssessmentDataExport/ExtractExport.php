@@ -48,12 +48,12 @@ class ExtractExport implements FromCollection, WithColumnWidths, WithHeadings, W
             $this->assessment->id,
             $this->assessment->title,
             $row->policyDocument->name,
-            $row->page_number,
+            $row->page_range,
             $row->formatted_extract,
             $row->automatic ? 'Yes' : 'No',
             $row->theme?->name,
             $row->statements()->count(),
-            $row->priorityActions()->pluck('priority_actions.id')->join(', '),
+            $row->priorityActions()->ordered()->pluck('priority_actions.code')->join(', '),
         ];
     }
 

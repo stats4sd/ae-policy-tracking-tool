@@ -1,5 +1,5 @@
 import { scrollToSelection } from "@/composables/scrollHandler.ts";
-import { onMounted, ref, type Ref, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, type Ref, useTemplateRef, watch } from "vue";
 
 import { getTextOffset } from "@/composables/domTextOffset.ts";
 import { buildCharMap, plainToRawOffset } from "@/composables/markdownMap.ts";
@@ -9,22 +9,28 @@ export interface Extract {
     id?: number;
     policy_document_id: number;
     page_number: number;
+    end_page_number?: number | null;
     extract: string;
     start_offset: number;
     end_offset: number;
-    color: string;
+    verified_colour?: string; // set by the server, from `verified`
     search_terms: Array<SearchTerm>;
     search_terms_list: string;
-    priority_actions: Array<string>;
+    priority_actions: Array<PriorityActionLink>;
     automatic?: boolean;
     verified?: boolean;
-    score_id: number;
+}
+
+// A priority action an extract is linked to, with the score it has for that priority action.
+export interface PriorityActionLink {
+    priority_action_id: number;
+    score_id: number | null;
 }
 
 export interface SearchTerm {
     id: number;
     phrase: string;
-    priority_action_id: string,
+    priority_action_id: number,
 }
 
 export interface DocumentPage {
@@ -36,8 +42,24 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     const extracts = ref<Extract[]>([]);
     const currentExtractId = ref<number | null>(null);
     const currentExtract: Ref<Extract> = ref<Extract>(null);
-    const extractPriorityActions = ref<string[]>([]); // array of selected priority action IDs
-    const extractTypeId = ref<number| null>(null); // default extract type ID
+    // the priority actions of the extract in the form, each with its own score
+    const extractPriorityActions = ref<PriorityActionLink[]>([]);
+
+    // Just the ids, for the checkboxes. A priority action that stays ticked keeps its score.
+    const extractPriorityActionIds = computed<number[]>({
+        get: () => extractPriorityActions.value.map((link) => link.priority_action_id),
+        set: (ids) => {
+            extractPriorityActions.value = ids.map(
+                (id) =>
+                    extractPriorityActions.value.find((link) => link.priority_action_id === id) ??
+                    { priority_action_id: id, score_id: null },
+            );
+        },
+    });
+
+    // a copy for sending or saving, so later edits in the form do not change it
+    const priorityActionLinks = (): PriorityActionLink[] =>
+        extractPriorityActions.value.map((link) => ({ ...link }));
 
     const showModal = ref<boolean>(false);
     const showExtractsSidebar = ref<boolean>(false);
@@ -63,57 +85,82 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         }
     };
 
-    const findPageContainer = (node: Node): HTMLElement | null => {
-        let el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
-        while (el) {
-            if (el.dataset?.page !== undefined) return el;
-            el = el.parentElement;
+    // The pages the selection touches, in document order.
+    const findSelectedPageContainers = (range: Range): HTMLElement[] => {
+        const root: ParentNode = contentContainer.value ?? document;
+        return Array.from(root.querySelectorAll<HTMLElement>("[data-page]"))
+            .filter((el) => range.intersectsNode(el));
+    };
+
+    // Convert a DOM position inside a page into a raw markdown offset for that page.
+    // getTextOffset returns visible-text offsets (DOM textContent positions), which are converted
+    // so they align with auto-search offsets and the rendering pipeline (raw markdown).
+    const rawOffsetInPage = (
+        pageContainer: HTMLElement,
+        container: Node,
+        offset: number,
+        isEnd: boolean,
+    ): number => {
+        const pageNumber = parseInt(pageContainer.dataset.page || "1", 10);
+        const rawMarkdown = documentPages.value.find(p => p.page_number === pageNumber)?.content || "";
+
+        // Position is outside this page's content (for example in the "Page N" separator).
+        // Before the page it means the very start, after it the very end.
+        if (!pageContainer.contains(container)) {
+            return isEnd ? rawMarkdown.length : 0;
         }
-        return null;
+
+        const visibleOffset = getTextOffset(pageContainer, container, offset);
+        const charMap = buildCharMap(rawMarkdown, pageContainer.textContent || "");
+        return plainToRawOffset(charMap, visibleOffset, rawMarkdown.length, isEnd);
+    };
+
+    // The selected text without the "Page N" separators the viewer shows between pages.
+    const selectedText = (range: Range): string => {
+        const holder = document.createElement("div");
+        holder.style.cssText = "position:fixed;left:-9999px;top:0;white-space:pre-wrap;";
+        holder.appendChild(range.cloneContents());
+        holder.querySelectorAll(".page-separator").forEach((el) => el.remove());
+        document.body.appendChild(holder);
+        const text = holder.innerText;
+        holder.remove();
+        return text.trim();
     };
 
     const confirmExtract = async (
         currentSelection: Range,
     ): Promise<boolean> => {
-        console.log(currentSelection);
-
         if (!currentSelection) return false;
 
-        const pageContainer = findPageContainer(currentSelection.startContainer);
-        if (!pageContainer) return false;
+        const pageContainers = findSelectedPageContainers(currentSelection);
+        if (pageContainers.length === 0) return false;
 
-        const pageNumber = parseInt(pageContainer.dataset.page || "1", 10);
+        const firstContainer = pageContainers[0];
+        const lastContainer = pageContainers[pageContainers.length - 1];
+        const pageNumber = parseInt(firstContainer.dataset.page || "1", 10);
+        const lastPageNumber = parseInt(lastContainer.dataset.page || "1", 10);
 
-        // getTextOffset returns visible-text offsets (DOM textContent positions).
-        // Convert to raw markdown offsets so they align with auto-search offsets
-        // and the rendering pipeline (which applies offsets to raw markdown).
-        const visibleStart = getTextOffset(pageContainer, currentSelection.startContainer, currentSelection.startOffset);
-        const visibleEnd = getTextOffset(pageContainer, currentSelection.endContainer, currentSelection.endOffset);
-
-        const page = documentPages.value.find(p => p.page_number === pageNumber);
-        const rawMarkdown = page?.content || "";
-        const visibleText = pageContainer.textContent || "";
-        const charMap = buildCharMap(rawMarkdown, visibleText);
-
-        const startOffset = plainToRawOffset(charMap, visibleStart, rawMarkdown.length, false);
-        const endOffset = plainToRawOffset(charMap, visibleEnd, rawMarkdown.length, true);
+        // Offsets stay relative to their own page: the start belongs to the first page,
+        // the end to the last page.
+        const startOffset = rawOffsetInPage(firstContainer, currentSelection.startContainer, currentSelection.startOffset, false);
+        const endOffset = rawOffsetInPage(lastContainer, currentSelection.endContainer, currentSelection.endOffset, true);
 
         const newExtract: Extract = {
             policy_document_id: documentId.value,
             page_number: pageNumber,
-            extract: currentSelection.toString(),
+            end_page_number: lastPageNumber > pageNumber ? lastPageNumber : null,
+            extract: selectedText(currentSelection),
             start_offset: startOffset,
             end_offset: endOffset,
-            color: "yellow",
-            priority_actions: extractPriorityActions.value,
+            priority_actions: priorityActionLinks(),
             search_terms_list: "",
             search_terms: [],
-            score_id: extractTypeId.value,
             verified: true,
         };
 
-        const newExtractWithId: Extract =
-            await saveExtractToDatabase(newExtract);
+        // the server response has the id; keep the priority actions and scores we sent
+        const saved: Extract = await saveExtractToDatabase(newExtract);
+        const newExtractWithId: Extract = { ...newExtract, ...saved };
         extracts.value.push(newExtractWithId);
 
         // resort extracts by page_number then start_offset
@@ -147,11 +194,14 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         prev.forEach((el) => el.classList.remove("extract-current"));
 
         if (!currentExtractId.value) return;
-        const sel = document.querySelector(
+        // An extract is rendered as several elements when it spans paragraphs or pages.
+        // Mark all of them, and scroll to the first.
+        const parts = document.querySelectorAll<HTMLElement>(
             `[data-extract-id="${currentExtractId.value}"]`,
-        ) as HTMLElement | null;
+        );
+        const sel = parts[0];
         if (!sel) return;
-        sel.classList.add("extract-current");
+        parts.forEach((el) => el.classList.add("extract-current"));
 
         if (!scrollToSelection(sel)) {
             // fallback: scroll the element into view normally
@@ -162,8 +212,25 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         }
     };
 
+    // Fill the form from the saved extract. The form must start from what is saved every time it
+    // opens, not from what was left in it by the last edit.
+    const loadExtractForm = (extractId: number | null) => {
+        currentExtract.value =
+            extracts.value.find((h) => h.id === extractId) || null;
+
+        if (currentExtract.value) {
+            extractPriorityActions.value = currentExtract.value.priority_actions.map(
+                (link) => ({ ...link }),
+            );
+        } else {
+            extractPriorityActions.value = [];
+        }
+    };
+
     const editExtract = (extractId: number) => {
         currentExtractId.value = extractId;
+        // the watcher below only runs when the id changes, so load the form here as well
+        loadExtractForm(extractId);
 
         showModal.value = true;
     };
@@ -171,22 +238,7 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
     // add watcher to update currentExtract when Id changes
     watch(currentExtractId, (newId) => {
         if (newId === null) return;
-        currentExtract.value =
-            extracts.value.find((h) => h.id === newId) || null;
-
-        if (currentExtract.value) {
-            console.log(
-                "updating priority actions form",
-                currentExtract.value.priority_actions,
-            );
-            console.log("updating type id form", currentExtract.value.score_id)
-            extractPriorityActions.value =
-                currentExtract.value.priority_actions;
-            extractTypeId.value = currentExtract.value.score_id;
-        } else {
-            extractPriorityActions.value = [];
-            extractTypeId.value = null;
-        }
+        loadExtractForm(newId);
     });
 
     const saveExtract = async (): Promise<boolean> => {
@@ -194,15 +246,14 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             id: currentExtract.value.id,
             policy_document_id: documentId.value,
             page_number: currentExtract.value.page_number,
+            end_page_number: currentExtract.value.end_page_number ?? null,
             extract: currentExtract.value.extract,
             start_offset: currentExtract.value.start_offset,
             end_offset: currentExtract.value.end_offset,
-            color: 'yellow', // verified extract color
             search_terms: currentExtract.value.search_terms,
             search_terms_list: currentExtract.value.search_terms_list,
-            priority_actions: extractPriorityActions.value,
-            score_id: extractTypeId.value, // if the user is saving the extract, it is considered verified
-            verified: true,
+            priority_actions: priorityActionLinks(),
+            verified: true, // if the user is saving the extract, it is considered verified
         };
 
         console.log(extractPriorityActions.value);
@@ -211,20 +262,20 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
 
         console.log("saving extract", currentExtract.value);
 
-        // update in local extracts array
-        const index = extracts.value.findIndex(
-            (h) => h.id === currentExtract.value.id,
-        );
-        if (index !== -1) {
-            extracts.value[index] = currentExtract.value;
-        }
-
         // send update to server
         try {
-            await axios.put(
+            const response = await axios.put(
                 `/extracts/${currentExtract.value.id}`,
                 updatedExtract,
             );
+            // the server returns the extract in the same shape as when loading, including verified_colour
+            currentExtract.value = response.data;
+            const index = extracts.value.findIndex(
+                (h) => h.id === currentExtract.value.id,
+            );
+            if (index !== -1) {
+                extracts.value[index] = currentExtract.value;
+            }
             console.log("Extract updated successfully");
         } catch (error) {
             console.error("Error updating extract:", error);
@@ -260,8 +311,9 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         showModal,
         showExtractsSidebar,
         extractPriorityActions,
-        extractTypeId,
+        extractPriorityActionIds,
         confirmExtract,
+        selectedText,
         focusCurrentExtract,
         editExtract,
         saveExtract,

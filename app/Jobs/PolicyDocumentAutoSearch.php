@@ -21,7 +21,8 @@ class PolicyDocumentAutoSearch implements ShouldQueue
     {
         $policyDocument = $this->policyDocument;
 
-        $jobs = PriorityAction::all()->map(
+        // The priority actions of the document's own assessment, with that assessment's search terms.
+        $jobs = $policyDocument->assessment->priorityActions()->get()->map(
             fn (PriorityAction $priorityAction) => new PolicyDocumentAutoSearchForPriorityAction($policyDocument, $priorityAction)
         )->all();
 

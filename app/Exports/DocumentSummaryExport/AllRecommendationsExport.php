@@ -35,8 +35,9 @@ class AllRecommendationsExport implements FromCollection, ShouldAutoSize, WithHe
                 $documentCountRows = $documents->mapWithKeys(function (PolicyDocument $doc) use ($recommendation, $score) {
                     return [
                         $doc->short_title => $doc->extracts()
-                            ->whereHas('priorityActions', fn ($query) => $query->where('priority_actions.recommendation_id', $recommendation->id))
-                            ->whereHas('score', fn ($query) => $query->where('scores.id', $score->id))
+                            ->whereHas('priorityActions', fn ($query) => $query
+                                ->where('priority_actions.recommendation_id', $recommendation->id)
+                                ->where('extract_priority_action.score_id', $score->id))
                             ->count(),
                     ];
                 });

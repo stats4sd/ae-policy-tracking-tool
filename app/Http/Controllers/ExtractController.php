@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ExtractRequest;
+use App\Http\Resources\ExtractResource;
 use App\Models\Extract;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
 class ExtractController extends Controller
 {
@@ -22,21 +24,13 @@ class ExtractController extends Controller
      */
     public function store(ExtractRequest $request): JsonResponse
     {
-
-        ray($request->all());
-
         $validated = $request->validated();
 
-        ray($validated);
+        $extract = Extract::create(Arr::except($validated, ['priority_actions']));
 
-        $extract = Extract::create($validated);
+        $extract->syncPriorityActions($validated['priority_actions'] ?? []);
 
-        $priorityActions = $request->input('priority_actions', []);
-        if (! empty($priorityActions)) {
-            $extract->priorityActions()->attach($priorityActions);
-        }
-
-        return response()->json($extract, 201);
+        return response()->json(new ExtractResource($extract), 201);
     }
 
     /**
@@ -52,40 +46,34 @@ class ExtractController extends Controller
      */
     public function update(Request $request, Extract $extract): JsonResponse
     {
-        // check priority actions exist
+        abort_unless($extract->isAccessibleBy($request->user()), 403);
+
         $validated = $request->validate([
             'verified' => 'boolean',
-            'priority_actions' => 'array',
-            'priority_actions.*' => 'exists:priority_actions,id',
-            'score_id' => 'nullable|exists:scores,id',
+            ...ExtractRequest::priorityActionRules($extract->policyDocument?->assessment_id),
         ]);
 
         if (isset($validated['verified'])) {
             $extract->verified = $validated['verified'];
         }
 
-        if (isset($validated['score_id'])) {
-            $extract->score_id = $validated['score_id'];
-        }
-
         $extract->save();
 
-        $priorityActions = $validated['priority_actions'];
-
-        if (! empty($priorityActions)) {
-            $extract->priorityActions()->sync($priorityActions);
-        } else {
-            $extract->priorityActions()->detach();
+        // Only touch the priority actions when the request includes them. An empty array clears them.
+        if (array_key_exists('priority_actions', $validated)) {
+            $extract->syncPriorityActions($validated['priority_actions'] ?? []);
         }
 
-        return response()->json($extract, 200);
+        return response()->json(new ExtractResource($extract), 200);
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Extract $extract)
+    public function destroy(Request $request, Extract $extract)
     {
+        abort_unless($extract->isAccessibleBy($request->user()), 403);
+
         $extract->delete();
 
         return response()->json(null, 204);

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Recommendation;
-use Illuminate\Http\Request;
 
 class RecommendationController extends Controller
 {
@@ -12,7 +11,8 @@ class RecommendationController extends Controller
      */
     public function index()
     {
-        return Recommendation::with('priorityActions')->get();
+        // The priority actions belong to an assessment: see PolicyDocumentController::getRecommendations.
+        return Recommendation::all();
     }
 
     /**
@@ -22,5 +22,4 @@ class RecommendationController extends Controller
     {
         return $recommendation;
     }
-
 }

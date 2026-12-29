@@ -38,6 +38,18 @@ class PolicyDocument extends Model implements HasMedia
         return $this->belongsToMany(Statement::class);
     }
 
+    /** The import that created this document, if any. @return BelongsTo<Import, $this> */
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(Import::class);
+    }
+
+    /** @return BelongsTo<DocumentType, $this> */
+    public function documentType(): BelongsTo
+    {
+        return $this->belongsTo(DocumentType::class);
+    }
+
     /** @return HasMany<PolicyDocumentPage, $this> */
     public function pages(): HasMany
     {
@@ -61,9 +73,25 @@ class PolicyDocument extends Model implements HasMedia
     /** @return HasMany<Extract, $this> */
     public function verifiedExtracts(): HasMany
     {
+        // The two conditions must be grouped. Without the closure the generated SQL is
+        // `policy_document_id = ? and verified = ? or automatic = ?`, which counts every
+        // manual extract in the database against every document.
         return $this->hasMany(Extract::class)
-            ->where('verified', true)
-            ->orWhere('automatic', false);
+            ->where(fn ($query) => $query->where('extracts.verified', true)->orWhere('extracts.automatic', false));
+    }
+
+    /**
+     * Whether the user may see or change this document: a member of its assessment, or an admin.
+     */
+    public function isAccessibleBy(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        $assessment = $this->assessment;
+
+        return $assessment ? $user->canAccessTenant($assessment) : $user->isAdmin();
     }
 
     public function processing(): void
@@ -96,6 +124,36 @@ class PolicyDocument extends Model implements HasMedia
         return Attribute::make(
             get: fn () => $this->year.($this->end_year ? ' - '.$this->end_year : ''),
         );
+    }
+
+    /**
+     * The language to read search terms in: the document's own language, else the assessment's, else English.
+     * Lower case, because translations are stored under lower case keys ("en", "fr"). Old documents have no language.
+     */
+    public function searchLanguage(): string
+    {
+        return strtolower($this->language_id ?: $this->assessment?->language_id ?: 'en');
+    }
+
+    /**
+     * The text of a search term for this document: in the document's language, else the assessment's, else English.
+     * Empty when the term has no translation in any of them.
+     */
+    public function searchTermText(SearchTerm $term): string
+    {
+        foreach (array_unique([$this->searchLanguage(), strtolower((string) $this->assessment?->language_id), 'en']) as $language) {
+            if ($language === '') {
+                continue;
+            }
+
+            $text = $term->getTranslation('phrase', $language, useFallbackLocale: false);
+
+            if (filled($text)) {
+                return $text;
+            }
+        }
+
+        return '';
     }
 
     // by default, the policy document is in the default language of the assessment, but this can be overridden, for example if most documents are in French and only a few in English.

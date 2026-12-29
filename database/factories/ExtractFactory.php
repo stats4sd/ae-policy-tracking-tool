@@ -20,7 +20,6 @@ class ExtractFactory extends Factory
             'extract' => fake()->paragraph(),
             'start_offset' => $start,
             'end_offset' => $start + fake()->numberBetween(50, 300),
-            'color' => 'lightblue',
             'automatic' => false,
             'verified' => false,
         ];

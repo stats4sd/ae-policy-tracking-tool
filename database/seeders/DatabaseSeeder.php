@@ -21,13 +21,14 @@ class DatabaseSeeder extends Seeder
         $this->call(AePrinciplesTableSeeder::class);
         $this->call(RecommendationsTableSeeder::class);
         $this->call(AePrincipleRecommendationTableSeeder::class);
-        $this->call(PriorityActionsTableSeeder::class);
+        $this->call(DefaultPriorityActionsTableSeeder::class);
         $this->call(ScoresTableSeeder::class);
+        $this->call(DocumentTypesTableSeeder::class);
         $this->call(DefaultSearchTermsSeeder::class);
         $this->call(LanguagesTableSeeder::class);
 
         if (env('APP_ENV') === 'local') {
             $this->call(TestSeeder::class);
-    }
+        }
     }
 }
