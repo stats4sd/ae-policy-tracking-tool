@@ -3,8 +3,8 @@
 namespace App\Filament\Admin\Resources\DefaultPriorityActions\RelationManagers;
 
 use App\Jobs\TranslateSearchTerm;
+use App\Models\DefaultSearchTerm;
 use App\Models\Language;
-use App\Models\SearchTerm;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\CreateAction;
@@ -68,7 +68,7 @@ class SearchTermsRelationManager extends RelationManager
                     ->icon('heroicon-o-language')
                     ->requiresConfirmation()
                     ->modalDescription('This will automatically fill in any missing translations using the English phrase and Google Translate. Existing translations will not be overwritten.')
-                    ->action(function (SearchTerm $record): void {
+                    ->action(function (DefaultSearchTerm $record): void {
                         dispatch_sync(new TranslateSearchTerm($record));
 
                         Notification::make()
