@@ -314,3 +314,11 @@ describe('an import that is rolled back while a document is being built', functi
             ->and($this->s['import']->fresh()->status)->toBe(ImportStatus::RolledBack);
     });
 });
+
+it('does not start when the project file is gone from the server, and says what to do', function () {
+    $s = BuildFixtures::scenario();
+    unlink($s['import']->stored_path);
+
+    expect(fn () => app(ImportBuilder::class)->start($s['import']->fresh(), $s['admin'], sync: true))->toThrow(LogicException::class, 'upload the file again');
+    expect($s['import']->fresh()->status)->toBe(ImportStatus::AwaitingMapping);
+});

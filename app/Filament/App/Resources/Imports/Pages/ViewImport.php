@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Imports\Pages;
 use App\Enums\ImportStatus;
 use App\Filament\App\Resources\Imports\ImportResource;
 use App\Imports\Build\ImportBuilder;
+use App\Imports\Build\ImportReviewer;
 use App\Imports\Build\ImportRollback;
 use App\Imports\Exceptions\MappingNotConfirmable;
 use App\Imports\Mapping\ImportAutoMapper;
@@ -17,6 +18,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -35,6 +37,12 @@ class ViewImport extends ViewRecord
 
     /** The tables are wide: use the whole screen. */
     protected Width|string|null $maxContentWidth = Width::Full;
+
+    /** Says which assessment the import belongs to. */
+    public function getSubheading(): ?string
+    {
+        return 'Assessment: '.$this->record->assessment->getFilamentName();
+    }
 
     public function getTitle(): string
     {
@@ -57,10 +65,29 @@ class ViewImport extends ViewRecord
     {
         return $schema->components([
             // While the build runs, the page asks for itself again every 5 seconds, so the summary and the buttons stay current.
-            Section::make('Summary')->columns(1)->poll(fn (): ?string => $this->record->status === ImportStatus::Building ? '5s' : null)->schema([
+            Section::make('Summary')->columns(1)->poll(fn (): ?string => $this->record->status === ImportStatus::Building ? '10s' : null)->schema([
                 TextEntry::make('status')->badge(),
+                TextEntry::make('reading')
+                    ->label('Progress')
+                    ->visible(fn (): bool => $this->isReading())
+                    ->state('The file is being read in the background. This can take a few minutes for a large project. This page checks every few seconds and reloads itself when the file has been read. It needs a queue worker to be running.'),
+                TextEntry::make('failure')
+                    ->label('Error')
+                    ->color('danger')
+                    ->visible(fn (): bool => $this->record->status === ImportStatus::Failed && $this->record->error !== null)
+                    ->state(fn (): ?string => $this->record->error),
+                TextEntry::make('building')
+                    ->label('Progress')
+                    ->visible(fn (): bool => $this->record->status === ImportStatus::Building)
+                    ->state('The documents are being built in the background. The numbers below update by themselves, and this page reloads when the build is finished. It needs a queue worker to be running.'),
+                TextEntry::make('next')
+                    ->label('Next step')
+                    ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingReview)
+                    ->state('The build is finished. Go through the Review queue: pair the quotations that have no extract yet, and check the highlights. Then press "Complete import".'),
+                View::make('filament.imports.watch-progress')->visible(fn (): bool => $this->isWorking()),
                 TextEntry::make('summary')
                     ->label('Codes')
+                    ->visible(fn (): bool => ! $this->isReading() && $this->record->status !== ImportStatus::Failed)
                     ->state(function (): string {
                         $import = Import::findOrFail($this->record->id);
                         $s = app(ImportAutoMapper::class)->summary($import);
@@ -70,6 +97,7 @@ class ViewImport extends ViewRecord
                     }),
                 TextEntry::make('confirmed')
                     ->label('Mapping')
+                    ->visible(fn (): bool => ! $this->isReading() && $this->record->status !== ImportStatus::Failed)
                     ->state(fn (): string => $this->record->isMappingConfirmed()
                         ? 'Confirmed on '.$this->record->mapping_confirmed_at->format('j M Y H:i').'.'
                         : 'Not confirmed yet. Check the amber and red rows, then confirm.'),
@@ -94,6 +122,52 @@ class ViewImport extends ViewRecord
                         ->state(fn (): array => array_map(fn (array $n): string => $n['message'], $this->plan()->notices)),
                 ]),
         ]);
+    }
+
+    /** The status the page was opened with. When it changes under the page, the page reloads. */
+    public string $watchedStatus = '';
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+        $this->watchedStatus = $this->record->status->value;
+    }
+
+    /** Whether the queue is working on the import: reading the file, or building. */
+    private function isWorking(): bool
+    {
+        return in_array($this->record->status, [ImportStatus::Uploaded, ImportStatus::Parsing, ImportStatus::Building], true);
+    }
+
+    /** Whether the file is still being read (uploaded and waiting for the queue, or parsing). */
+    private function isReading(): bool
+    {
+        return in_array($this->record->status, [ImportStatus::Uploaded, ImportStatus::Parsing], true);
+    }
+
+    /** Called by the page every few seconds while the queue works. Reloads the page, with a message, when the import has moved on, so the buttons and tables are the right ones. */
+    public function checkProgress(): void
+    {
+        $this->record = Import::findOrFail($this->record->id);
+        if ($this->record->status->value === $this->watchedStatus) {
+            // Nothing to show: do not draw the page again, which would replace the buttons under the mouse.
+            $this->skipRender();
+
+            return;
+        }
+
+        $failed = $this->record->status === ImportStatus::Failed;
+        $title = match ($this->record->status) {
+            ImportStatus::AwaitingMapping => 'The file has been read. Check the mapping next.',
+            ImportStatus::AwaitingReview => 'The build is finished. Review the quotations next.',
+            ImportStatus::Failed => 'The import failed.',
+            default => null,
+        };
+        if ($title !== null) {
+            $notification = Notification::make()->title($title)->persistent();
+            $failed ? $notification->body((string) $this->record->error)->danger()->send() : $notification->success()->send();
+        }
+        $this->redirect(ImportResource::getUrl('view', ['record' => $this->record]), navigate: false);
     }
 
     private function buildSummary(): string
@@ -133,7 +207,7 @@ class ViewImport extends ViewRecord
                         return;
                     }
                     $this->afterChange();
-                    Notification::make()->title("The build started for {$count} documents")->body('Reload this page to follow the progress.')->success()->send();
+                    Notification::make()->title("The build started for {$count} documents")->body('This page follows the progress by itself and reloads when the build is finished.')->success()->send();
                 }),
 
             Action::make('retryFailed')
@@ -153,6 +227,35 @@ class ViewImport extends ViewRecord
                     }
                     $this->afterChange();
                     Notification::make()->title("{$count} documents are being built again")->success()->send();
+                }),
+
+            Action::make('complete')
+                ->label('Complete import')
+                ->icon('heroicon-o-flag')
+                ->color('success')
+                ->visible(fn (): bool => $this->record->status === ImportStatus::AwaitingReview)
+                ->authorize(fn (): bool => ImportResource::userCanManage())
+                ->requiresConfirmation()
+                ->modalHeading('Complete this import?')
+                ->modalDescription(function (): string {
+                    $import = Import::findOrFail($this->record->id);
+                    $blocking = app(ImportReviewer::class)->blockingCount($import);
+                    $open = $import->quotations()->where('status', 'needs_review')->whereNotNull('extract_id')->count();
+
+                    return ($blocking > 0 ? "{$blocking} quotations still need a decision and stop the completion. " : '')
+                        .($open > 0 ? "{$open} extracts have an open highlight flag; they can stay open. " : '')
+                        .'Completing closes the import. It can still be rolled back.';
+                })
+                ->action(function (): void {
+                    try {
+                        app(ImportReviewer::class)->complete(Import::findOrFail($this->record->id), auth()->user());
+                    } catch (AuthorizationException|LogicException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+                    $this->afterChange();
+                    Notification::make()->title('The import is completed')->success()->send();
                 }),
 
             Action::make('rollBack')

@@ -53,13 +53,15 @@ describe('who can see the imports', function () {
         livewire(ViewImport::class, ['record' => $this->import->id])->assertForbidden();
     });
 
-    it('shows the Imports link in the menu only to an admin', function () {
+    it('shows the Imports link in the sidebar of Setup, and only to an admin', function () {
         $url = ImportResource::getUrl('index');
 
-        $this->get(route('filament.app.resources.policy-documents.index', $this->assessment))->assertOk()->assertSee($url);
+        $this->get(route('filament.app.setup.pages.team-members', $this->assessment))->assertOk()->assertSee($url);
+        // It is no longer in the top bar.
+        $this->get(route('filament.app.resources.policy-documents.index', $this->assessment))->assertOk()->assertDontSee($url);
 
         $this->actingAs($this->member);
-        $this->get(route('filament.app.resources.policy-documents.index', $this->assessment))->assertOk()->assertDontSee($url);
+        $this->get(route('filament.app.setup.pages.team-members', $this->assessment))->assertOk()->assertDontSee($url);
     });
 
     it('shows only the imports of the current assessment', function () {

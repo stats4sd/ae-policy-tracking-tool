@@ -79,7 +79,9 @@ final class BuildFixtures
     public static function scenario(string $documentName = 'KEN_Test Act_2012'): array
     {
         MappingFixtures::seedReferenceData();
-        $import = MappingFixtures::import(['mapping_confirmed_at' => now()]);
+        // The build checks that the project file is still on the server. The parser is a stand-in, so any file will do.
+        $file = tempnam(sys_get_temp_dir(), 'project-');
+        $import = MappingFixtures::import(['mapping_confirmed_at' => now(), 'stored_path' => $file]);
         $admin = MappingFixtures::assessmentAdmin($import->assessment);
         $import->update(['user_id' => $admin->id]);
 

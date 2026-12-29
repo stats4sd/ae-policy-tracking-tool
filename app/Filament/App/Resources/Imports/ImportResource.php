@@ -3,11 +3,13 @@
 namespace App\Filament\App\Resources\Imports;
 
 use App\Enums\ImportStatus;
+use App\Filament\App\Clusters\Setup\SetupCluster;
 use App\Filament\App\Resources\Imports\Pages\ListImports;
 use App\Filament\App\Resources\Imports\Pages\ViewImport;
 use App\Filament\App\Resources\Imports\RelationManagers\CodesRelationManager;
 use App\Filament\App\Resources\Imports\RelationManagers\DocumentsRelationManager;
 use App\Filament\App\Resources\Imports\RelationManagers\PriorityActionsRelationManager;
+use App\Filament\App\Resources\Imports\RelationManagers\ReviewQueueRelationManager;
 use App\Models\Assessment;
 use App\Models\Import;
 use BackedEnum;
@@ -27,6 +29,11 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ImportResource extends Resource
 {
+    /** In the sidebar of "0. Setup", as its last item. Only assessment admins and platform admins can see it. */
+    protected static ?string $cluster = SetupCluster::class;
+
+    protected static ?int $navigationSort = 10;
+
     protected static ?string $model = Import::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowUpTray;
@@ -98,6 +105,7 @@ class ImportResource extends Resource
     public static function getRelations(): array
     {
         return [
+            ReviewQueueRelationManager::class,
             CodesRelationManager::class,
             DocumentsRelationManager::class,
             PriorityActionsRelationManager::class,

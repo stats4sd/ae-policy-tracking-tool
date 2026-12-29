@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\ImportStatus;
 use App\Imports\Exceptions\UnsupportedSourceException;
 use App\Imports\ImportParseRunner;
+use App\Imports\ImportStarter;
 use App\Imports\Mapping\ImportAutoMapper;
 use App\Imports\ProjectParserRegistry;
 use App\Jobs\ParseImportJob;
@@ -12,7 +13,6 @@ use App\Models\Assessment;
 use App\Models\Import;
 use App\Models\User;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Starts an import of a source project file (spec 6.1) and runs its parse stage: the file is read, the staging
@@ -71,29 +71,7 @@ class ImportRun extends Command
 
         $hash = hash_file('sha256', $real);
 
-        // The assessment row is locked while we check and create, so two commands cannot both start an import.
-        $import = DB::transaction(function () use ($assessment, $format, $real, $hash, $user) {
-            Assessment::whereKey($assessment->id)->lockForUpdate()->first();
-
-            $active = Import::where('assessment_id', $assessment->id)->active()->first();
-            if ($active !== null) {
-                return "This assessment already has an import in progress (#{$active->id}, {$active->status->value}). Finish or roll it back first.";
-            }
-            $done = Import::where('assessment_id', $assessment->id)->where('status', ImportStatus::Completed)->where('content_hash', $hash)->first();
-            if ($done !== null) {
-                return "This exact file was already imported into this assessment (#{$done->id}).";
-            }
-
-            return Import::create([
-                'assessment_id' => $assessment->id,
-                'user_id' => $user?->id,
-                'status' => ImportStatus::Uploaded,
-                'source_format' => $format,
-                'original_filename' => basename($real),
-                'stored_path' => $real,
-                'content_hash' => $hash,
-            ]);
-        });
+        $import = app(ImportStarter::class)->start($assessment, $format, $real, $hash, $user);
         if (is_string($import)) {
             return $this->stop($import);
         }
