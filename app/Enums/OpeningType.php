@@ -10,25 +10,28 @@ use Filament\Support\Icons\Heroicon;
 /**
  * The kind of opening a recommended action uses to move national policy towards agroecology. The summary finds
  * entry points of each kind in the scored quotations, and the team writes its recommended actions against them.
+ *
+ * The first four use the headings of the country policy reports. The last two are suggested by the tool and have
+ * no heading in the reports.
  */
 enum OpeningType: string implements HasColor, HasIcon, HasLabel
 {
-    case Reform = 'reform';
-    case Deliver = 'deliver';
-    case Unblock = 'unblock';
-    case BuildOn = 'build_on';
-    case FillGap = 'fill_gap';
+    case Exemplary = 'exemplary';
+    case PerverseIncentive = 'perverse_incentive';
+    case Gap = 'gap';
+    case Constraint = 'constraint';
+    case Commitment = 'commitment';
     case Window = 'window';
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::Reform => 'Reform',
-            self::Deliver => 'Deliver',
-            self::Unblock => 'Unblock',
-            self::BuildOn => 'Build on',
-            self::FillGap => 'Fill the gap',
-            self::Window => 'Use the window',
+            self::Exemplary => 'Exemplary provisions',
+            self::PerverseIncentive => 'Perverse incentives',
+            self::Gap => 'Gaps',
+            self::Constraint => 'Constraints',
+            self::Commitment => 'Commitments to deliver on',
+            self::Window => 'Policies due for renewal',
         };
     }
 
@@ -36,34 +39,40 @@ enum OpeningType: string implements HasColor, HasIcon, HasLabel
     public function getDescription(): string
     {
         return match ($this) {
-            self::Reform => 'Provisions that work against agroecology',
-            self::Deliver => 'Commitments not yet backed by law, budget or monitoring',
-            self::Unblock => 'Constraints the policies themselves name',
-            self::BuildOn => 'Strong provisions to protect and replicate',
-            self::FillGap => 'Priority actions the policies hardly cover',
-            self::Window => 'Policies that are due for renewal',
+            self::Exemplary => 'Transformative and exemplary provisions to protect and replicate',
+            self::PerverseIncentive => 'Provisions and contradictions that work against agroecology',
+            self::Gap => 'Priority actions the policies hardly cover',
+            self::Constraint => 'Constraints the policies themselves name',
+            self::Commitment => 'Commitments not yet backed by law, budget or monitoring',
+            self::Window => 'Policies whose period ends around the assessment year',
         };
+    }
+
+    /** Whether the kind is a heading of the country policy reports. The others are suggested by the tool. */
+    public function isReportHeading(): bool
+    {
+        return ! in_array($this, [self::Commitment, self::Window], true);
     }
 
     public function getColor(): string
     {
         return match ($this) {
-            self::Reform => 'danger',
-            self::Deliver => 'info',
-            self::Unblock => 'warning',
-            self::BuildOn => 'success',
-            self::FillGap, self::Window => 'gray',
+            self::Exemplary => 'success',
+            self::PerverseIncentive => 'danger',
+            self::Constraint => 'warning',
+            self::Commitment => 'info',
+            self::Gap, self::Window => 'gray',
         };
     }
 
     public function getIcon(): Heroicon
     {
         return match ($this) {
-            self::Reform => Heroicon::OutlinedWrenchScrewdriver,
-            self::Deliver => Heroicon::OutlinedRocketLaunch,
-            self::Unblock => Heroicon::OutlinedLockOpen,
-            self::BuildOn => Heroicon::OutlinedTrophy,
-            self::FillGap => Heroicon::OutlinedPuzzlePiece,
+            self::Exemplary => Heroicon::OutlinedTrophy,
+            self::PerverseIncentive => Heroicon::OutlinedWrenchScrewdriver,
+            self::Gap => Heroicon::OutlinedPuzzlePiece,
+            self::Constraint => Heroicon::OutlinedLockOpen,
+            self::Commitment => Heroicon::OutlinedRocketLaunch,
             self::Window => Heroicon::OutlinedCalendarDays,
         };
     }

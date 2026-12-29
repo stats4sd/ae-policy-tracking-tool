@@ -7,18 +7,18 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Finds openings for moving national policy in the scored evidence of an assessment: what to reform, what to
- * deliver on, what to unblock, what to build on, where policy is silent, and which policies are due for renewal.
+ * Finds openings for moving national policy in the scored evidence of an assessment: exemplary provisions, perverse
+ * incentives, gaps, constraints, commitments that are not yet delivered, and policies that are due for renewal.
  *
  * These are prompts for the assessment team, not conclusions. The thresholds are first proposals.
  */
 class EntryPointFinder
 {
     /** A priority action needs this many supportive quotations before its commitments are compared with delivery. */
-    public const DELIVER_MIN_SUPPORTIVE = 5;
+    public const COMMITMENT_MIN_SUPPORTIVE = 5;
 
-    /** Share of supportive quotations that stop at recognition or a plan, from which delivery is an opening. */
-    public const DELIVER_MIN_SHARE = 60;
+    /** Share of supportive quotations that stop at recognition or a plan, from which a priority action is listed. */
+    public const COMMITMENT_MIN_SHARE = 60;
 
     /** A priority action with fewer quotations than this is thinly covered. */
     public const THIN_BELOW_QUOTATIONS = 5;
@@ -39,12 +39,12 @@ class EntryPointFinder
     public function all(): array
     {
         $found = collect([
-            ...$this->reform(),
-            ...$this->deliver(),
-            ...$this->unblock(),
-            ...$this->buildOn(),
-            ...$this->fillGap(),
-            ...$this->window(),
+            ...$this->perverseIncentives(),
+            ...$this->commitments(),
+            ...$this->constraints(),
+            ...$this->exemplary(),
+            ...$this->gaps(),
+            ...$this->windows(),
         ])->groupBy(fn (array $entry) => $entry['type']->value);
 
         return collect(OpeningType::cases())
@@ -55,7 +55,7 @@ class EntryPointFinder
     }
 
     /** @return list<array<string, mixed>> */
-    private function reform(): array
+    private function perverseIncentives(): array
     {
         return $this->summary->priorityActions()
             ->filter(fn (array $action) => $action['profile']->regressive() > 0)
@@ -65,7 +65,7 @@ class EntryPointFinder
                 $entrenched = $profile->entrenchedRegressive();
 
                 return $this->entry(
-                    OpeningType::Reform,
+                    OpeningType::PerverseIncentive,
                     $action,
                     $this->count($profile->regressive(), 'regressive quotation').' in '.$this->count($documents, 'document')
                         .($entrenched > 0 ? ", {$entrenched} in law or in operation" : '')
@@ -79,16 +79,16 @@ class EntryPointFinder
     }
 
     /** @return list<array<string, mixed>> */
-    private function deliver(): array
+    private function commitments(): array
     {
         return $this->summary->priorityActions()
-            ->filter(fn (array $action) => $action['profile']->supportive() >= self::DELIVER_MIN_SUPPORTIVE
-                && $action['profile']->commitmentShare() >= self::DELIVER_MIN_SHARE)
+            ->filter(fn (array $action) => $action['profile']->supportive() >= self::COMMITMENT_MIN_SUPPORTIVE
+                && $action['profile']->commitmentShare() >= self::COMMITMENT_MIN_SHARE)
             ->map(function (array $action) {
                 $profile = $action['profile'];
 
                 return $this->entry(
-                    OpeningType::Deliver,
+                    OpeningType::Commitment,
                     $action,
                     "{$profile->commitments()} of {$profile->supportive()} supportive quotations ({$profile->commitmentShare()}%) stop at recognition or a plan, in "
                         .$this->count($this->documentCount($action, [1, 2]), 'document').'.',
@@ -101,12 +101,12 @@ class EntryPointFinder
     }
 
     /** @return list<array<string, mixed>> */
-    private function unblock(): array
+    private function constraints(): array
     {
         return $this->summary->priorityActions()
             ->filter(fn (array $action) => $action['profile']->constraints > 0)
             ->map(fn (array $action) => $this->entry(
-                OpeningType::Unblock,
+                OpeningType::Constraint,
                 $action,
                 $this->count($action['profile']->constraints, 'constraint').' named in '.$this->count($this->documentCount($action, ['constraint']), 'document').'.',
                 "Address the constraints the policies name: {$action['short_name']}",
@@ -117,7 +117,7 @@ class EntryPointFinder
     }
 
     /** @return list<array<string, mixed>> */
-    private function buildOn(): array
+    private function exemplary(): array
     {
         return $this->summary->priorityActions()
             ->filter(fn (array $action) => $action['profile']->counts[4] + $action['profile']->counts[ScoreProfile::EXEMPLARY] > 0)
@@ -126,7 +126,7 @@ class EntryPointFinder
                 $operationalized = $action['profile']->counts[4];
 
                 return $this->entry(
-                    OpeningType::BuildOn,
+                    OpeningType::Exemplary,
                     $action,
                     collect([
                         $exemplary > 0 ? "{$exemplary} exemplary" : null,
@@ -142,12 +142,12 @@ class EntryPointFinder
     }
 
     /** @return list<array<string, mixed>> */
-    private function fillGap(): array
+    private function gaps(): array
     {
         return $this->summary->priorityActions()
             ->filter(fn (array $action) => $action['profile']->total() < self::THIN_BELOW_QUOTATIONS)
             ->map(fn (array $action) => $this->entry(
-                OpeningType::FillGap,
+                OpeningType::Gap,
                 $action,
                 $action['profile']->hasEvidence()
                     ? 'Only '.$this->count($action['profile']->total(), 'quotation').' in '.$this->count($action['documents'], 'document').'.'
@@ -160,7 +160,7 @@ class EntryPointFinder
     }
 
     /** @return list<array<string, mixed>> */
-    private function window(): array
+    private function windows(): array
     {
         $year = (int) ($this->summary->assessment->year ?: now()->year);
 

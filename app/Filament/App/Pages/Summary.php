@@ -46,18 +46,18 @@ class Summary extends Page
      * @var array<string, array{label: string, buckets: list<int|string>}>
      */
     public const EVIDENCE = [
-        'regressive' => ['label' => 'Regressive', 'buckets' => [-4, -3, -2, -1]],
+        'regressive' => ['label' => 'Perverse incentives', 'buckets' => [-4, -3, -2, -1]],
         'commitments' => ['label' => 'Commitments', 'buckets' => [1, 2]],
         'constraints' => ['label' => 'Constraints', 'buckets' => ['constraint']],
-        'strongest' => ['label' => 'Strongest', 'buckets' => [ScoreProfile::EXEMPLARY, 4, 3]],
+        'strongest' => ['label' => 'Exemplary and operationalized', 'buckets' => [ScoreProfile::EXEMPLARY, 4, 3]],
     ];
 
     /** Which evidence to open when an entry point of each kind is selected. */
     private const EVIDENCE_FOR_OPENING = [
-        'reform' => 'regressive',
-        'deliver' => 'commitments',
-        'unblock' => 'constraints',
-        'build_on' => 'strongest',
+        'perverse_incentive' => 'regressive',
+        'commitment' => 'commitments',
+        'constraint' => 'constraints',
+        'exemplary' => 'strongest',
     ];
 
     protected string $view = 'filament.app.pages.summary';

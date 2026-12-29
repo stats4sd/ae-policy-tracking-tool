@@ -41,14 +41,14 @@ it('shows the recommendation scores and the openings found in the evidence', fun
         ->assertSee('1 regressive quotation in 1 document');
 });
 
-it('shows the regressive quotations of a priority action selected from a reform opening', function () {
+it('shows the regressive quotations of a priority action selected from a perverse incentive opening', function () {
     $action = ScoredEvidence::priorityAction($this->assessment, '3.3');
     [$supportive, $regressive] = ScoredEvidence::quotations($this->document, $action, [2, -3]);
     $supportive->update(['extract' => 'Farmers will be supported to diversify.']);
     $regressive->update(['extract' => 'Only certified seed may be sold.']);
 
     livewire(Summary::class)
-        ->call('selectPa', '3.3', OpeningType::Reform->value)
+        ->call('selectPa', '3.3', OpeningType::PerverseIncentive->value)
         ->assertSet('evidence', 'regressive')
         ->assertSee('Only certified seed may be sold.')
         ->assertDontSee('Farmers will be supported to diversify.')
@@ -61,8 +61,8 @@ describe('recommended actions', function () {
         $action = ScoredEvidence::priorityAction($this->assessment, '3.3');
 
         livewire(Summary::class)
-            ->mountAction('addRecommended', ['opening_type' => 'reform', 'title' => 'Draft wording', 'priority_action_id' => $action->id])
-            ->assertSchemaStateSet(['opening_type' => 'reform', 'title' => 'Draft wording', 'priority_action_id' => $action->id])
+            ->mountAction('addRecommended', ['opening_type' => 'perverse_incentive', 'title' => 'Draft wording', 'priority_action_id' => $action->id])
+            ->assertSchemaStateSet(['opening_type' => 'perverse_incentive', 'title' => 'Draft wording', 'priority_action_id' => $action->id])
             ->fillForm(['title' => 'Redirect the fertiliser subsidy'])
             ->callMountedAction()
             ->assertHasNoFormErrors();
@@ -70,7 +70,7 @@ describe('recommended actions', function () {
         $created = $this->assessment->recommendedActions()->sole();
 
         expect($created->title)->toBe('Redirect the fertiliser subsidy')
-            ->and($created->opening_type)->toBe(OpeningType::Reform)
+            ->and($created->opening_type)->toBe(OpeningType::PerverseIncentive)
             ->and($created->priority_action_id)->toBe($action->id);
     });
 

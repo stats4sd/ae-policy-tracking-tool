@@ -100,7 +100,7 @@ describe('scores', function () {
 });
 
 describe('entry points', function () {
-    it('finds what to reform, deliver, unblock, build on and fill', function () {
+    it('finds perverse incentives, commitments, constraints, exemplary provisions and gaps', function () {
         $regressive = ScoredEvidence::priorityAction($this->assessment, '3.1');
         $commitments = ScoredEvidence::priorityAction($this->assessment, '3.2');
         $strong = ScoredEvidence::priorityAction($this->assessment, '4.1');
@@ -112,11 +112,11 @@ describe('entry points', function () {
         $entries = collect((new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all())
             ->map(fn ($found) => $found->pluck('priority_action_id')->all());
 
-        expect($entries[OpeningType::Reform->value])->toBe([$regressive->id])
-            ->and($entries[OpeningType::Deliver->value])->toBe([$commitments->id])
-            ->and($entries[OpeningType::Unblock->value])->toBe([$regressive->id])
-            ->and($entries[OpeningType::BuildOn->value])->toBe([$strong->id])
-            ->and($entries[OpeningType::FillGap->value])->toBe([$silent->id]);
+        expect($entries[OpeningType::PerverseIncentive->value])->toBe([$regressive->id])
+            ->and($entries[OpeningType::Commitment->value])->toBe([$commitments->id])
+            ->and($entries[OpeningType::Constraint->value])->toBe([$regressive->id])
+            ->and($entries[OpeningType::Exemplary->value])->toBe([$strong->id])
+            ->and($entries[OpeningType::Gap->value])->toBe([$silent->id]);
     });
 
     it('puts the most severe regressive evidence first', function () {
@@ -125,9 +125,9 @@ describe('entry points', function () {
         ScoredEvidence::quotations($this->document, $mild, [-1, -1, -1, 2, 2]);
         ScoredEvidence::quotations($this->document, $severe, [-4, 2, 2, 2, 2]);
 
-        $reform = (new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all()[OpeningType::Reform->value];
+        $perverse = (new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all()[OpeningType::PerverseIncentive->value];
 
-        expect($reform->pluck('priority_action_id')->all())->toBe([$severe->id, $mild->id]);
+        expect($perverse->pluck('priority_action_id')->all())->toBe([$severe->id, $mild->id]);
     });
 
     it('finds the policies that end around the assessment year', function (?int $endYear, bool $isWindow) {
