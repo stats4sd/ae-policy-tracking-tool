@@ -5,8 +5,10 @@ use App\Enums\ImportMatchStatus;
 use App\Enums\ImportStatus;
 use App\Imports\Build\ImportBuilder;
 use App\Imports\Build\ImportRollback;
+use App\Imports\ImportStarter;
 use App\Imports\Mapping\MappingConfirmer;
 use App\Models\Extract;
+use App\Models\Import;
 use App\Models\ImportCodeAlias;
 use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
@@ -101,6 +103,23 @@ describe('rolling back a built import', function () {
 
         expect($result->extractsDeleted)->toBe(0)->and(actionRows())->toBe($before);
     });
+});
+
+describe('cancelling an import before its mapping is confirmed', function () {
+    it('clears the staging rows, changes nothing in the assessment and lets another file be uploaded', function (ImportStatus $status) {
+        $this->s['import']->update(['status' => $status, 'mapping_confirmed_at' => null]);
+        BuildFixtures::quotation($this->s['document'], [$this->s['action']], 'Some text');
+        $before = actionRows();
+
+        $result = rollBack();
+
+        $import = $this->s['import']->fresh();
+        expect($import->status)->toBe(ImportStatus::RolledBack)
+            ->and($import->documents()->count())->toBe(0)->and($import->codes()->count())->toBe(0)->and($import->quotations()->count())->toBe(0)
+            ->and($result->actionsRestored)->toBe(0)
+            ->and(actionRows())->toBe($before)
+            ->and(app(ImportStarter::class)->start($this->assessment, 'atlasti', '/tmp/other.atlasti', 'other-hash', $this->s['admin']))->toBeInstanceOf(Import::class);
+    })->with([ImportStatus::Uploaded, ImportStatus::Parsing, ImportStatus::AwaitingMapping]);
 });
 
 describe('putting the priority actions back', function () {

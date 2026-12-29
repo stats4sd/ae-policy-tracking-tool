@@ -259,14 +259,17 @@ class ViewImport extends ViewRecord
                 }),
 
             Action::make('rollBack')
-                ->label('Roll back')
+                ->label(fn (): string => $this->changedTheAssessment() ? 'Roll back' : 'Cancel import')
                 ->icon('heroicon-o-arrow-uturn-left')
                 ->color('danger')
-                ->visible(fn (): bool => $this->record->status !== ImportStatus::RolledBack && ($this->record->isMappingConfirmed() || $this->record->build_started_at !== null))
+                // Also before the mapping is confirmed: an unfinished import stops the next upload, so a wrong file must be cancellable.
+                ->visible(fn (): bool => $this->record->status->isActive() || ($this->record->status !== ImportStatus::RolledBack && $this->changedTheAssessment()))
                 ->authorize(fn (): bool => ImportResource::userCanManage())
                 ->requiresConfirmation()
-                ->modalHeading('Roll this import back?')
-                ->modalDescription('The extracts and documents that this import created are deleted, the assessment\'s priority actions and keywords are put back as they were before the mapping was confirmed, and the import\'s staging data is cleared. Documents that people added their own extracts to are kept. This cannot be undone.')
+                ->modalHeading(fn (): string => $this->changedTheAssessment() ? 'Roll this import back?' : 'Cancel this import?')
+                ->modalDescription(fn (): string => $this->changedTheAssessment()
+                    ? 'The extracts and documents that this import created are deleted, the assessment\'s priority actions and keywords are put back as they were before the mapping was confirmed, and the import\'s staging data is cleared. Documents that people added their own extracts to are kept. This cannot be undone.'
+                    : 'Nothing in the assessment has been changed by this import yet. Its codes, documents and mapping choices are cleared, and another file can be uploaded. This cannot be undone.')
                 ->action(function (): void {
                     try {
                         $result = app(ImportRollback::class)->rollback(Import::findOrFail($this->record->id), auth()->user());
@@ -276,6 +279,7 @@ class ViewImport extends ViewRecord
                         return;
                     }
                     $this->afterChange();
+                    $this->watchedStatus = $this->record->status->value;
                     $kept = array_merge($result->documentsKept, $result->actionsKept);
                     Notification::make()->title('The import was rolled back')
                         ->body("{$result->extractsDeleted} extracts and {$result->documentsDeleted} documents deleted, {$result->actionsRestored} priority actions put back.".($kept !== [] ? ' Kept because they are in use: '.implode('; ', $kept).'.' : ''))
@@ -333,6 +337,12 @@ class ViewImport extends ViewRecord
                         ->success()->send();
                 }),
         ];
+    }
+
+    /** Whether the import has changed the assessment: its mapping was confirmed, or its build was started. */
+    private function changedTheAssessment(): bool
+    {
+        return $this->record->isMappingConfirmed() || $this->record->build_started_at !== null;
     }
 
     /** Shows the new state here and in the tables below. */

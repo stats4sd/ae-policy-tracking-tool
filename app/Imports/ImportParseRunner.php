@@ -7,6 +7,7 @@ use App\Imports\Data\ParsedProject;
 use App\Imports\Exceptions\UnsupportedSourceException;
 use App\Imports\Mapping\ImportAutoMapper;
 use App\Models\Import;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Throwable;
 
@@ -60,18 +61,28 @@ class ImportParseRunner
 
             $project = $this->registry->get($import->source_format)->parse($import->stored_path);
             $report = $this->reports->build($project);
-            $this->stager->stage($import, $project);
+            // Reading a large file takes minutes, and the import can be cancelled meanwhile. Then nothing is staged.
+            $staged = DB::transaction(function () use ($import, $project, $report): bool {
+                if (Import::whereKey($import->id)->lockForUpdate()->first()?->status !== ImportStatus::Parsing) {
+                    return false;
+                }
 
-            $import->update([
-                'status' => ImportStatus::AwaitingMapping,
-                'source_project_id' => $project->sourceId,
-                'source_version' => $project->sourceVersion,
-                'content_hash' => $import->content_hash,
-                'report' => $report,
-                'parsed_at' => now(),
-            ]);
+                $this->stager->stage($import, $project);
+                $import->update([
+                    'status' => ImportStatus::AwaitingMapping,
+                    'source_project_id' => $project->sourceId,
+                    'source_version' => $project->sourceVersion,
+                    'content_hash' => $import->content_hash,
+                    'report' => $report,
+                    'parsed_at' => now(),
+                ]);
 
-            $this->mapper->run($import);
+                return true;
+            });
+
+            if ($staged) {
+                $this->mapper->run($import);
+            }
         } catch (UnsupportedSourceException $e) {
             $this->fail($import, $e->getMessage());
         } catch (Throwable $e) {
@@ -83,8 +94,12 @@ class ImportParseRunner
         return $import->refresh();
     }
 
-    private function fail(Import $import, string $message): void
+    /** Records why the file could not be read. An import that was cancelled meanwhile stays cancelled. */
+    public function fail(Import $import, string $message): void
     {
-        $import->update(['status' => ImportStatus::Failed, 'error' => mb_substr($message, 0, 2000), 'failed_at' => now()]);
+        Import::whereKey($import->id)
+            ->whereIn('status', [ImportStatus::Uploaded->value, ImportStatus::Parsing->value])
+            ->update(['status' => ImportStatus::Failed->value, 'error' => mb_substr($message, 0, 2000), 'failed_at' => now()]);
+        $import->refresh();
     }
 }

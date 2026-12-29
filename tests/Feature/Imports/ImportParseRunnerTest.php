@@ -295,6 +295,59 @@ it('runs through the queued job', function () {
     expect($import->fresh()->status)->toBe(ImportStatus::AwaitingMapping)->and(ImportQuotation::count())->toBe(3);
 });
 
+it('stages nothing for an import that was cancelled while the file was being read', function () {
+    $registry = new ProjectParserRegistry;
+    $registry->register(new class implements ProjectParser
+    {
+        public function format(): string
+        {
+            return 'slow';
+        }
+
+        public function supports(string $path): bool
+        {
+            return true;
+        }
+
+        public function parse(string $path): ParsedProject
+        {
+            Import::query()->update(['status' => ImportStatus::RolledBack]);   // someone cancels while this reads
+
+            return (new AtlastiProjectParser)->parse($path);
+        }
+
+        public function openDocument(string $path, ParsedDocument $document)
+        {
+            return fopen('php://memory', 'r');
+        }
+    });
+    $import = newImport(sampleProject()->write(), ['source_format' => 'slow']);
+    $runner = new ImportParseRunner($registry, new ImportStager, new ImportReportBuilder, app(ImportAutoMapper::class));
+
+    $result = $runner->run($import);
+
+    expect($result->status)->toBe(ImportStatus::RolledBack)
+        ->and(ImportDocument::count())->toBe(0)->and(ImportQuotation::count())->toBe(0)->and(ImportCode::count())->toBe(0);
+});
+
+it('marks the import failed when the job dies, so it does not stop the next upload', function () {
+    $import = newImport(sampleProject()->write(), ['status' => ImportStatus::Parsing]);
+
+    (new ParseImportJob($import))->failed(new RuntimeException('The worker was killed'));
+
+    expect($import->fresh()->status)->toBe(ImportStatus::Failed)
+        ->and($import->fresh()->error)->toContain('The worker was killed')
+        ->and(Import::active()->count())->toBe(0);
+});
+
+it('leaves a cancelled import cancelled when its job dies afterwards', function () {
+    $import = newImport(sampleProject()->write(), ['status' => ImportStatus::RolledBack]);
+
+    (new ParseImportJob($import))->failed(new RuntimeException('The worker was killed'));
+
+    expect($import->fresh()->status)->toBe(ImportStatus::RolledBack)->and($import->fresh()->error)->toBeNull();
+});
+
 it('keeps the previous staging rows when writing fails half way', function () {
     if (DB::getDriverName() !== 'mysql') {
         $this->markTestSkipped('MySQL only (expected skip on SQLite): SQLite does not enforce column lengths, so the failure cannot be provoked. Run with DB_CONNECTION=mysql DB_DATABASE=ae_rehearsal_test.');

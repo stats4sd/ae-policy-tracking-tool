@@ -25,4 +25,10 @@ class ParseImportJob implements ShouldQueue
     {
         $runner->run($this->import);
     }
+
+    /** A crash that the runner did not catch (a killed worker, a timeout) must not leave the import reading for ever. */
+    public function failed(?\Throwable $exception): void
+    {
+        app(ImportParseRunner::class)->fail($this->import, 'The file could not be read: '.($exception?->getMessage() ?? 'the job stopped.').' Upload the file again.');
+    }
 }

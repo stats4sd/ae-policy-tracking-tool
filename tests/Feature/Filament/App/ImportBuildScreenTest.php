@@ -62,6 +62,24 @@ it('rolls the import back from the import page', function () {
     livewire(ViewImport::class, ['record' => $this->import->id])->assertActionHidden('rollBack');
 });
 
+it('cancels an import before the mapping is confirmed, from the import page', function (ImportStatus $status) {
+    $this->import->update(['status' => $status, 'mapping_confirmed_at' => null]);
+
+    livewire(ViewImport::class, ['record' => $this->import->id])
+        ->assertActionVisible('rollBack')
+        ->assertActionHasLabel('rollBack', 'Cancel import')
+        ->callAction('rollBack')
+        ->assertNotified();
+
+    expect($this->import->fresh()->status)->toBe(ImportStatus::RolledBack)->and($this->import->documents()->count())->toBe(0);
+})->with([ImportStatus::Uploaded, ImportStatus::Parsing, ImportStatus::AwaitingMapping]);
+
+it('has nothing to cancel on an import that failed before it changed anything', function () {
+    $this->import->update(['status' => ImportStatus::Failed, 'mapping_confirmed_at' => null]);
+
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertActionHidden('rollBack');
+});
+
 it('does not show the build and roll back actions to a member who is not an admin', function () {
     $member = User::factory()->create();
     $this->import->assessment->members()->attach($member->id);
