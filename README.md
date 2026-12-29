@@ -1,77 +1,102 @@
-# ae-policy-tracking-tool
-Proof of Concept Application for policy tracking
+# Agroecology Policy Tracking Tool
 
-## Proof of Concept Spec
+A tool for assessing how far a country's (or other jurisdiction's) policy documents align with the CFS policy recommendations on agroecological and other innovative approaches. A team uploads policy documents, takes extracts from them, links each extract to priority actions with a score, groups the evidence into themes and summary statements, and reads the result on a summary page.
 
-### Key ‘lookup’ items in the database
+Built with Laravel 11, Filament 4 and a Vue 3 document viewer.
 
-- CFS Policy Recommendations: 5 entries;
-    - A policy recommendation can be linked to many AE Principles
-- AE Principles
-    - AE Principles can be linked to many CFS Policy Recommendations
-- Priority Actions (23 suggested priority action areas)
-    - A CFS policy has many Priority Actions, and a priority action is linked to a single CFS Policy
+## How it is organised
 
----
+### The framework (shared by every assessment)
 
-### Main Assessment
--
-Each country / political entity has an entry in the “countries” table.
+- **Recommendations**: the five CFS policy recommendations.
+- **Default priority actions**: the priority actions under each recommendation, with default search terms in several languages.
+- **Scores**: the scoring scale an extract gets for a priority action (alignment, going beyond, perverse incentive, constraint). See `docs/CFS Policy Tracking Scoring System.md`.
+- **Document types**, **languages**, **countries** and **jurisdictions**.
+- **Agroecology principles**: listed for reference only.
 
-A country has many “assessments”
+Admins manage these in the admin panel at `/admin`.
 
-- Each assessment has the following components:
-    - For each of the 24 **priority actions:**
-        - A general “status”;
-        - “Measures creating perverse incentives”
-        - “Measures that go beyond policy recommendations”
-        - “View from a Civil Society perspective”
+### An assessment
 
-A user can add *any number of statements* to each of the 4 x 24 components. Each statement has
+An assessment belongs to a jurisdiction and has a team of users. It is the tenant of the app panel at `/app`. When an assessment is created it gets its own copy of the default priority actions and search terms, which the team can then change.
 
-- a free-text entry,
-- the ability to add one or more pieces of “evidence”.
-    - Evidence = e.g.
-        - file uploads
-        - (text) references to policy documents. (e.g. “The Cattle Grazing Act (CAP 42)” )
-        - (text) other references.
-        - Probably, there should be a multi-upload for files, a free-text field, and a toggle or checkbox to state whether the evidence comes from official policy documents or other sources.
-- Statements can also be linked to 1 or more AE Principles.
+The app panel follows the order of the work:
 
+| Menu | What happens there |
+|---|---|
+| Home | Progress of the team and what to do next |
+| 0. Setup | Assessment details, team members and invitations, priority actions, search terms, imports |
+| 1. Search Documents | Upload policy documents (PDF). Each is split into pages and searched for the search terms, which creates automatic extracts |
+| 2. Review Extracts | Per priority action: verify automatic extracts, score them, link them to themes, write summary statements |
+| 3. Review Statements | Summary statements per recommendation and priority action |
+| 4. Summary | Scores, evidence and recommended actions, with Excel exports |
 
+In the document viewer (opened from a document) a user selects text to make an extract by hand and gives it a score for each priority action.
 
-is drafted, then marked as “ready for review” (i.e. finalised.), and the assessment is timestamped.
+### Imports
 
-- After being marked as ‘ready for review’, any changes to the assessment must be made on a copy.
+An assessment can import an ATLAS.ti project: its documents, codes and quotations become policy documents, priority actions, scores and extracts. The import is staged (parse, map, build), can be reviewed, and can be rolled back. See `docs/specs/`.
 
----
+## Setup for local development
 
-### User Management
+Requirements: PHP 8.2 or later, Composer, Node, MySQL, Python 3.
 
-Our standard setup of inviting users to teams and or roles (to be added later)
+1. Clone the repository.
+2. Copy `.env.example` to `.env` and add your database credentials.
+3. Create the database, for example `mysql -u root -e "CREATE DATABASE ae_policy_tracking_tool;"`.
+4. `composer install`
+5. `npm install`
+6. `php artisan key:generate`
+7. `./deploy-python.sh` to create the Python environment in `venv/` (see below).
+8. `php artisan migrate --seed`
+9. `npm run dev`
+10. With Laravel Valet or Herd, open `http://ae-policy-tracking-tool.test`. Otherwise run `php artisan serve`.
 
+In the `local` environment the seeders also create an admin user (`test@example.com`, password `password`) and two test assessments.
 
-## Setup for Local Development
+### Python environment
 
-1. Clone the repository
-2. Copy the .env.example file to .env
-3. Add your database credentials to the .env file
-4. Create the local MySQL database if needed (e.g. `mysql -u root -e "CREATE DATABASE ae_policy_tracking_tool;"`)
-5. Run `composer install` to install PHP dependencies
-6. Run `npm install` to install JavaScript dependencies
-7. Run `php artisan key:generate` to set the application key
-8. Run `php artisan migrate --seed` to set up the database with tables and seed
+Text is extracted from PDFs by `scripts/extract_with_pymupdf.py`, which the app runs with `venv/bin/python3`. `./deploy-python.sh` creates the virtual environment and installs `requirements.txt`. Run it again after `requirements.txt` changes.
 
-9. Run `npm run dev` to set Vite running, which reloads assets on changes
+### Queues and live updates
 
-10. If you're using Laravel Valet or Herd, go to `http://ae-policy-tracking-tool.test` in your browser. Otherwise, run `php artisan serve` and go to the provided URL.
+- Document processing, automatic search and imports run as queued jobs. With `QUEUE_CONNECTION=sync` they run in the request; for anything large use a real queue and `php artisan queue:work`.
+- The document list updates live while a document is processed. This uses Laravel Reverb: set `BROADCAST_CONNECTION=reverb` and the `REVERB_*` keys in `.env`, then run `php artisan reverb:start`. Without it the app works, but the list needs a manual refresh.
 
-If you've run the seeders, you can log in with test@example.com and password 'password'.
+## Seeding and roles
 
+`php artisan migrate:fresh --seed` builds the database and loads the framework data. Default search terms are loaded from `database/data/search_terms_combined.csv`.
 
-### Setup Python env
-TODO: update
+The only role is `admin`, created by the seeders in every environment. An admin can open the admin panel and every assessment. Outside `local` no user is created: register a user, then give them the role, for example in `php artisan tinker`:
+
+```php
+App\Models\User::where('email', 'someone@example.com')->first()->assignRole('admin');
 ```
-virtualenv venv
-source venv/bin/activate
+
+## Useful commands
+
+| Command | Purpose |
+|---|---|
+| `php artisan app:import-default-search-terms` | Replace the default search terms from the CSV |
+| `php artisan import:run` | Import a project file into an assessment (parse stage) |
+| `php artisan import:map` | Show the proposed mapping of an import |
+| `php artisan import:build` | Build the documents and extracts of an import whose mapping is confirmed |
+| `php artisan import:rollback` | Roll an import back |
+| `php artisan import:prune-uploads` | Delete unfinished browser uploads (scheduled daily) |
+| `php artisan import:anchor-benchmark` | Measure how well a project file's quotations are located in the page text |
+| `php artisan app:purge-telescope-entries` | Delete Telescope entries older than a week |
+
+## Tests and code style
+
 ```
+php artisan test --compact
+vendor/bin/pint
+```
+
+Tests run on SQLite in memory. A few import tests need a real ATLAS.ti project file and are skipped when it is absent.
+
+## Documentation
+
+- `docs/specs/`: design notes for the import tool and the document viewer.
+- `docs/CFS Policy Tracking Scoring System.md`: the scoring scale.
+- `docs/known-issues.md`: known issues and what was decided about them.
