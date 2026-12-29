@@ -57,23 +57,23 @@ class Extract extends Model
      * The page the extract ends on. Extracts that do not cross a page have no `end_page_number`.
      * Old extracts from before pages existed have no page at all: then there is no end page either.
      */
-    public function endPage(): ?int
+    protected function endPage(): Attribute
     {
-        return $this->end_page_number ?? $this->page_number;
+        return Attribute::make(
+            get: fn (): ?int => $this->end_page_number ?? $this->page_number,
+        );
     }
 
     /**
      * The page or page range, for display and exports: "9" or "9–10". Empty for an old extract without a page.
      */
-    public function pageRange(): string
+    protected function pageRange(): Attribute
     {
-        $end = $this->endPage();
-
-        if ($this->page_number === null || $end === null) {
-            return '';
-        }
-
-        return $end > $this->page_number ? $this->page_number.'–'.$end : (string) $this->page_number;
+        return Attribute::make(
+            get: fn (): string => $this->page_number !== null && $this->end_page > $this->page_number
+                ? $this->page_number.'–'.$this->end_page
+                : (string) $this->page_number,
+        );
     }
 
     /** @return BelongsToThrough<Assessment, $this> */
@@ -121,18 +121,15 @@ class Extract extends Model
     }
 
     /**
-     * Sync the priority actions and their scores in one go.
+     * Replace the priority actions of this extract, each with its own score.
      *
-     * @param  array<int, int>  $priorityActionIds
-     * @param  array<int, int|null>|null  $scores  keyed by priority action id. When null, existing scores are kept.
+     * @param  array<int, array{priority_action_id: int, score_id?: int|null}>  $links
      */
-    public function syncPriorityActions(array $priorityActionIds, ?array $scores = null): void
+    public function syncPriorityActions(array $links): void
     {
-        $existing = $scores === null ? $this->priorityActionScores() : [];
-
         $this->priorityActions()->sync(
-            collect($priorityActionIds)->unique()->mapWithKeys(fn ($id) => [
-                $id => ['score_id' => $scores !== null ? ($scores[$id] ?? null) : ($existing[$id] ?? null)],
+            collect($links)->mapWithKeys(fn (array $link) => [
+                $link['priority_action_id'] => ['score_id' => $link['score_id'] ?? null],
             ])->all()
         );
     }
@@ -170,6 +167,13 @@ class Extract extends Model
 
                 return trim($extract);
             },
+        );
+    }
+
+    public function verifiedColour(): Attribute
+    {
+        return new Attribute(
+            get: fn (): string => $this->verified ? 'yellow' : 'lightblue',
         );
     }
 }
