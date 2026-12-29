@@ -49,7 +49,7 @@ The import is built as a source-independent core with one source adapter per too
 | Unscored quotations | Acceptable. A priority action with no score imports as an unscored extract and needs no attention. |
 | Document type | Becomes a field on policy documents, filled from Atlas document groups. One global list of types. See 5.5. |
 | Who imports | Assessment admins, and platform admins. The assessment is created and an admin assigned first. |
-| Extract model | Decided 2026-12-03: an extract keeps `page_number` and `start_offset` for its first page and gains a nullable `end_page_number`, with `end_offset` on that page. Offsets stay relative to one page's markdown, so a change in text extraction can only shift positions within a page. One score per extract and overlapping quotations are still open. See 5.6 and section 7. |
+| Extract model | Decided 2026-12-03: an extract keeps `page_number` and `start_offset` for its first page and gains a nullable `end_page_number`, with `end_offset` on that page. Offsets stay relative to one page's markdown, so a change in text extraction can only shift positions within a page. Decided 2026-12-08: a score belongs to one priority action on one extract (`extract_priority_action.score_id`), not to the extract. Overlapping quotations are still open. See 5.6 and section 7. |
 | Priority action mapping | Confirmed by a person per import. The Atlas code frame becomes the assessment's priority action list. It is not forced onto a global list. |
 | Sources | Atlas.ti only for now. The import is a source-independent core plus one adapter per tool (4.1). Other tools are added when a team asks for one and supplies a sample project. |
 
@@ -128,8 +128,8 @@ How the 2,678 coded quotations are coded:
 | Quotation (coded) | `extracts` row | Text from PLUT. Page from `sPage`. Offsets found by anchoring (section 7). |
 | Quotation (uncoded) | not imported | Counted in the import report. |
 | Priority action code | assessment `priority_actions` row, then `extract_priority_action` | The code becomes, or is matched to, one of the assessment's own priority actions (5.3, 6.3). |
-| Score code | `extracts.score_id` | Through the confirmed code mapping. One score per extract. |
-| `Constraint` | `extracts.score_id` | The `Constraint` score category, which has no numeric value (5.2). |
+| Score code | `extract_priority_action.score_id` | Through the confirmed code mapping. The score goes on the quotation's priority action link. Atlas does not record which score goes with which action, so see section 8. |
+| `Constraint` | `extract_priority_action.score_id` | The `Constraint` score category, which has no numeric value (5.2). |
 | Code group (recommendation) | `priority_actions.recommendation_id` | Pre-fills the recommendation of each priority action. Confirmed by a person in the mapping screen. Recommendations themselves are never created or edited by an import. |
 | Quotation comment | import provenance | Shown in review and available to exports. Only 15 in Kenya. |
 | Created/modified user and date | import provenance | Atlas users are not matched to platform users. |
@@ -180,8 +180,8 @@ These block a useful import but are not part of the import code.
 
 *   `scores` currently holds three rows (1, -1, 2) from the earlier three-level scheme.
 *   Needed: nine rows for -4, -3, -2, -1, 1, 2, 3, 4, 5, named as in Scoring Doc 1 (Nominal, Programmatic, Institutionalized, Operationalized, Exemplary, and the four regressive levels).
-*   Two places hard-code the old scheme and must change: `app/Filament/App/Resources/Extracts/Tables/ExtractTable.php:63-68` (colours by score value 2 and -1) and `resources/js/components/ExtractsSidebar.vue:61-63` (colours by `score_id` 2 and 3).
-*   Scores on the old scheme do not translate. The three old rows are replaced, and `score_id` is cleared on any existing extract. Existing assessments will be reassessed.
+*   Two places hard-code the old scheme and must change: `app/Filament/App/Resources/Extracts/Tables/ExtractTable.php:63-68` (colours by score value 2 and -1) and `resources/js/components/ExtractsSidebar.vue:61-63` (colours by `score_id` 2 and 3). Both now colour by the score's `group`. Done 2026-12-07.
+*   Scores on the old scheme do not translate. The three old rows are replaced, and the score is cleared on any existing extract (the foreign key is set to null when a score is deleted). Existing assessments will be reassessed.
 *   `scores` gets a required `group` field: alignment (1 to 4), going beyond (5), perverse incentive (-1 to -4), constraint. Aggregation then does not depend on the sign or size of the value.
 
 ### 5.2 `Constraint`
@@ -191,7 +191,7 @@ These block a useful import but are not part of the import code.
 Decided: `Constraint` is a tenth score category with no numeric value. In the Kenya project it is used in place of a score.
 
 *   Make `scores.score` nullable and add a `Constraint` row. Nulls are left out of all aggregation.
-*   An extract has one score, so a quotation cannot be both scored and a constraint. Five Kenya quotations are. They go to the review queue (section 8).
+*   A priority action on an extract has one score, so it cannot be both scored and a constraint. Five Kenya quotations carry both. They go to the review queue (section 8).
 
 ### 5.3 Per-assessment priority actions
 
@@ -317,7 +317,13 @@ The review covered four points:
         *   Automatic search is unchanged. It only creates single-page extracts.
         *   Tests: `ExtractControllerTest`, `ExtractTest`, and a viewer test for a selection across two and three pages.
 *   **What a position is. Decided.** Extracts stay offsets into per-page markdown, anchored by page number. The page is exact, so only the position inside a page depends on matching. Atlas stores positions against the PDF's own text. Section 7 exists only to bridge the two.
-*   **One score per extract. Open.** Atlas allows any number of codes on a quotation. The platform allows many priority actions and one score. A quotation with two actions and two scores cannot say which score goes with which action (section 8).
+*   **A score for each priority action. Decided 2026-12-08.** Atlas allows any number of codes on a quotation. The score now belongs to the link between an extract and a priority action: `extract_priority_action.score_id`, nullable, with a unique pair of `extract_id` and `priority_action_id`. An extract can have a different score for each of its priority actions. A score must belong to a priority action: an extract with no priority action has no score. Like Atlas, a priority action cannot be linked twice to one extract, so it has at most one score on that extract. `extracts.score_id` is removed.
+    *   Migration: the old extract score is copied to each of its priority actions, duplicates of the same pair are removed, then the column is dropped.
+    *   API: `priority_actions` stays a list of ids. `priority_action_scores` is a map from priority action id to score id. The list endpoint returns both. A score for a priority action that is not on the extract is rejected.
+    *   Viewer: the edit form shows one score selector for each chosen priority action. The sidebar colours each priority action by its own score. The score filter matches the scores of the selected priority actions, or any score when none are selected.
+    *   Review Extracts table: the score column and the Edit + Verify form show and change the score of the priority action in the current tab.
+    *   Exports: score counts read `extract_priority_action.score_id`, so one extract is counted once under each score it has.
+    *   What stays open: Atlas does not record which score goes with which priority action on a quotation (section 8).
 *   **Overlapping and nested quotations. Open.** Allowed in Atlas. The viewer nests highlights today.
 
 The parser and staging tables (delivery step 1) do not write extracts and do not wait for the review. The build step does, and it depends on the cross-page change above. Sections 7 and 8 describe the import against the model with `end_page_number`. They are revised again only if the two open points change `extracts`.
@@ -536,11 +542,17 @@ The meaning of the data is undecided, so no extract exists until a person resolv
 
 | Flag | Cause | Kenya | Resolution |
 | --- | --- | --- | --- |
-| `score_conflict` | More than one distinct score after sub-levels collapse | 6 | Pick one score |
-| `score_and_constraint` | Numeric score and `Constraint` both applied | 5 | Pick one |
+| `score_conflict` | More than one distinct score after sub-levels collapse and the pairing with the priority actions is unknown | 6 or fewer, to be counted again with this rule | Pair each score with a priority action |
+| `score_and_constraint` | Numeric score and `Constraint` both applied | 5 | Pair each with a priority action, or pick one |
 | `no_priority_action` | Coded with a score or `Constraint` but no priority action | 8 | Assign one of the assessment's priority actions, or skip the quotation |
 
-Never resolve a score conflict automatically, for example by taking the highest. A quotation with two priority actions and two scores may mean one score per action, and Atlas does not record which goes with which.
+Atlas records codes on a quotation, not which score goes with which priority action. Pairing rules for the build step:
+
+*   One priority action, one score (after sub-levels collapse): the score goes on that priority action.
+*   Several priority actions, one score: the same score goes on each of them. This is the common case (305 Kenya quotations have two or more priority actions).
+*   One priority action, two distinct scores: a conflict. A person picks one, because one priority action has one score on an extract.
+*   Several priority actions, several distinct scores: the pairing is unknown. Never guess, for example by taking the highest. A person pairs each score with a priority action in the review queue.
+*   A score and no priority action: `no_priority_action`. A score must belong to a priority action.
 
 ### Non-blocking flags
 
@@ -638,7 +650,7 @@ Using the Kenya project as the fixture:
 *   Every imported document has the document type mapped from its Atlas group: 38, 29 and 19 documents across Kenya's three groups, less the duplicate PDF.
 *   A member who is not an assessment admin cannot start an import, confirm the mapping or roll back.
 *   After build, the 300 cross-page quotations exist as extracts with `end_page_number` set and the Atlas text. Single-page extracts have `end_page_number` null. In the viewer, a cross-page extract is highlighted from its start on the first page to its end on the last page, including whole middle pages.
-*   After review: 2,678 minus skipped quotations exist as extracts, each with the Atlas text, priority actions belonging to this assessment only, and at most one score.
+*   After review: 2,678 minus skipped quotations exist as extracts, each with the Atlas text, priority actions belonging to this assessment only, and one score at most for each of its priority actions.
 *   Score counts after collapse match Atlas: 302 codings at level 4 (45 + 30 + 53 + 174) before conflict resolution.
 *   Rolling back leaves the assessment with no trace of the import, including its priority action list and keywords as they were before mapping was confirmed.
 *   A second import of the same project, after the first is confirmed, shows every code green from aliases.
@@ -654,7 +666,7 @@ Using the Kenya project as the fixture:
 | Anchoring rate lower than the prototype on other document sets | More non-blocking review items | Text and page are always correct regardless. Bulk accept. Benchmark on the full set. |
 | Per-assessment priority actions is a wide change (5.3) | Touches about 60 files and every table that references a priority action. Delays the mapping screen. | Parser and staging do not depend on it and go first. Existing data need not survive, which removes most of the migration risk. |
 | Assessments number the same action under different recommendations | Recommendation-level results not like for like across assessments | Accepted. The mapping screen shows the notice. Teams manage their own numbering. |
-| The two open extract model questions (one score per extract, overlap) are settled after the cross-page change | A second change to `extracts` | Settle them together with the cross-page change. Parser, staging, per-assessment priority actions and the mapping screen do not depend on it. |
+| The open extract model question (overlap) is settled after the cross-page change | A further change to `extracts` | Parser, staging, per-assessment priority actions and the mapping screen do not depend on it. |
 | Only one adapter exists | The adapter interface may fit Atlas.ti too closely | Keep source-specific detail in `source_position` and JSON columns. Review the interface when a second adapter is written. |
 | Name matching against the default list is weaker than expected | More amber rows per import | Every row is confirmed by a person anyway. Aliases make repeat code frames green. |
 | Upload size | Failed uploads | Chunked upload. Artisan route first. |
@@ -665,7 +677,7 @@ Using the Kenya project as the fixture:
 
 1.  Aggregation questions listed in `docs/CFS Policy Tracking Scoring System.md`, including whether results are per policy instrument. Left until they are discussed with the team. They do not block the import.
 2.  The contents of the document type list. (5.5)
-3.  Extract model: one score per extract, and overlapping quotations. (5.6) Cross-page is decided.
+3.  Extract model: overlapping quotations. (5.6) Cross-page and a score for each priority action are decided.
 
 ### Resolved 2026-11-30
 
@@ -692,7 +704,7 @@ Using the Kenya project as the fixture:
 
 1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6.
 2.  **Per-assessment priority actions** (5.3). Tables, data migration, creation hook, scoping of every query, Setup screen, admin default list. Deliverable on its own.
-3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. Settle the two open extract questions (one score per extract, overlap) at the same time. Must finish before step 6.
+3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6.
 4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
 5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
 6.  **Build.** Document creation, the anchoring service (independent of the source), extract creation including cross-page quotations, roll back including the priority action snapshot. Benchmark anchoring on all 86 documents.

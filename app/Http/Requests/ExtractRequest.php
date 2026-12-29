@@ -37,8 +37,23 @@ class ExtractRequest extends FormRequest
             'extract' => 'required|string',
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',
-            'score_id' => 'nullable|integer|exists:scores,id',
+            ...self::priorityActionRules(),
             'verified' => 'boolean',
+        ];
+    }
+
+    /**
+     * Rules for the priority actions of an extract: a list of priority actions, each with its own score.
+     * Shared with the update request.
+     *
+     * @return array<string, string>
+     */
+    public static function priorityActionRules(): array
+    {
+        return [
+            'priority_actions' => 'nullable|array',
+            'priority_actions.*.priority_action_id' => 'required|distinct|exists:priority_actions,id',
+            'priority_actions.*.score_id' => 'nullable|integer|exists:scores,id',
         ];
     }
 }

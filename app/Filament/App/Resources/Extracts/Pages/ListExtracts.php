@@ -38,6 +38,8 @@ class ListExtracts extends ListRecords
     public function table(Table $table): Table
     {
         return $table->modifyQueryUsing(function (Builder $query): void {
+            $query->with('priorityActions');
+
             if ($this->activeTab) {
                 $query->whereHas('priorityActions', fn ($q) => $q->where('priority_action_id', $this->activeTab));
             }
