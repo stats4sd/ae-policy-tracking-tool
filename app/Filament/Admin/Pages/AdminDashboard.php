@@ -2,7 +2,9 @@
 
 namespace App\Filament\Admin\Pages;
 
-use App\Support\Dashboard\MockDashboardData;
+use App\Enums\AssessmentStatus;
+use App\Support\Dashboard\Portfolio;
+use App\Support\Dashboard\ScoreScale;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -19,6 +21,7 @@ class AdminDashboard extends Page
 
     protected string $view = 'filament.admin.pages.admin-dashboard';
 
+    /** 'all', or the value of an AssessmentStatus. Anything else shows all assessments. */
     #[Url]
     public string $status = 'all';
 
@@ -27,29 +30,23 @@ class AdminDashboard extends Page
         return static::$routePath;
     }
 
+    /** @return array<string, mixed> */
     protected function getViewData(): array
     {
-        $portfolio = collect(MockDashboardData::portfolio());
-
-        $statusCounts = $portfolio->countBy('status');
-
-        $visible = $this->status === 'all' ?
-            $portfolio :
-            $portfolio->where('status', $this->status);
+        $portfolio = Portfolio::make();
+        $selectedStatus = AssessmentStatus::tryFrom($this->status);
 
         return [
-            'portfolio' => $visible,
-            'scores' => MockDashboardData::scores(),
-            'signals' => MockDashboardData::portfolioSignals(),
-            'statuses' => ['In Progress', 'Review', 'Finalised', 'Dropped'],
-            'stats' => [
-                'assessments' => $portfolio->count(),
-                'countries' => $portfolio->pluck('country')->unique()->count(),
-                'statusCounts' => $statusCounts,
-                'documents' => $portfolio->sum('docs'),
-                'verifiedPct' => round($portfolio->where('status', '!=', 'Dropped')->avg('verified_pct')),
-            ],
-            'progressSteps' => ['Documents', 'Search', 'Verify', 'Score', 'Statements', 'Key findings'],
+            'rows' => $portfolio->rows($selectedStatus),
+            'selectedStatus' => $selectedStatus,
+            'statuses' => AssessmentStatus::cases(),
+            'stats' => $portfolio->stats(),
+            'signals' => $portfolio->signals(),
+            'byRecommendation' => $portfolio->byRecommendation(),
+            'recommendationHeadings' => $portfolio->recommendationHeadings(),
+            'stalledAfterDays' => Portfolio::STALLED_AFTER_DAYS,
+            'portfolio' => $portfolio,
+            'scoreNames' => ScoreScale::names(),
         ];
     }
 }
