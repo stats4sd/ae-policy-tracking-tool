@@ -51,11 +51,6 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('ae_principle_recommendation', function (Blueprint $table) {
-            $table->foreignId('ae_principle_id')->constrained()->cascadeOnDelete()->cascadeOnUpdate();
-            $table->foreignId('recommendation_id')->constrained()->cascadeOnDelete()->cascadeOnUpdate();
-        });
-
         Schema::create('scores', function (Blueprint $table) {
             $table->id();
             $table->string('name', 400);
@@ -97,7 +92,6 @@ return new class extends Migration
         Schema::dropIfExists('default_priority_actions');
         Schema::dropIfExists('document_types');
         Schema::dropIfExists('scores');
-        Schema::dropIfExists('ae_principle_recommendation');
         Schema::dropIfExists('recommendations');
         Schema::dropIfExists('ae_principles');
         Schema::dropIfExists('jurisdictions');

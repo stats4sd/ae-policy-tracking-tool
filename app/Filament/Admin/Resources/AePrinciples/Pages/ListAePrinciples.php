@@ -30,7 +30,7 @@ class ListAePrinciples extends ListRecords
             ->icon(Heroicon::InformationCircle)
             ->schema([
                 Text::make(new HtmlString('Lists the 13 Agroecology Principles as defined by the <a href="https://www.agroecologytpp.org/knowledge/13-hlpe-agroecology-principles-leaflet/">HLPE</a>.')),
-                Text::make(new HtmlString('The principles here will eventually be linked to the recommendations and priority actions defined in the rest of the assessment tool. For now, this page is a placeholder.')),
+                Text::make('The principles are listed for reference. They are not linked to the recommendations or priority actions.'),
             ]);
     }
 
