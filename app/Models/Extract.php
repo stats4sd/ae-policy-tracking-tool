@@ -120,4 +120,12 @@ class Extract extends Model
             },
         );
     }
+
+    public function verifiedColour(): Attribute
+    {
+        return new Attribute(
+            get: fn(): string => $this->verified ? 'yellow' : 'lightblue',
+        );
+    }
+
 }

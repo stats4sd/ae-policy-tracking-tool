@@ -28,7 +28,7 @@ class ExtractResource extends JsonResource
             'extract' => $this->extract,
             'start_offset' => $this->start_offset,
             'end_offset' => $this->end_offset,
-            'verified_colour' => $this->verified ? 'yellow' : 'lightblue',
+            'verified_colour' => $this->verified_colour,
             'automatic' => $this->automatic,
             'verified' => $this->verified,
             'search_terms' => $terms
