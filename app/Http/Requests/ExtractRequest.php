@@ -38,7 +38,6 @@ class ExtractRequest extends FormRequest
             'extract' => 'required|string',
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',
-            'color' => 'required|string',
             ...self::priorityActionRules(PolicyDocument::find($this->input('policy_document_id'))?->assessment_id),
             'verified' => 'boolean',
         ];

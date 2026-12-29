@@ -43,7 +43,9 @@ class PolicyDocumentController extends Controller
     {
         abort_unless($document->isAccessibleBy($request->user()), 403);
 
-        $extracts = $document->extracts()->with(ExtractResource::RELATIONS)->get();
+        $extracts = $document->extracts()
+            ->with(['priorityActions', 'searchTerms', 'policyDocument'])
+            ->get();
 
         return response()->json(ExtractResource::collection($extracts));
     }
