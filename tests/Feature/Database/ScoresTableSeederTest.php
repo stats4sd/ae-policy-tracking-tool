@@ -26,7 +26,7 @@ it('replaces old scores and clears them from extracts', function () {
     $old = Score::factory()->create(['name' => 'Old scheme', 'score' => 0]);
     $action = PriorityAction::factory()->create();
     $extract = Extract::factory()->create();
-    $extract->syncPriorityActions([$action->id], [$action->id => $old->id]);
+    $extract->syncPriorityActions([['priority_action_id' => $action->id, 'score_id' => $old->id]]);
 
     $this->seed(ScoresTableSeeder::class);
 

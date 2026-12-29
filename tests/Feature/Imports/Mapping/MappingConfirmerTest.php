@@ -113,7 +113,7 @@ it('removes the actions nobody uses with their keywords, but keeps the ones in u
     $mapped = mapTo($this->import, '1.1', 'Mapped', '1.1');
     $keep = $this->assessment->priorityActions()->where('code', '1.2')->first();
     $inUse = $this->assessment->priorityActions()->where('code', '1.3')->first();
-    Extract::factory()->create()->syncPriorityActions([$inUse->id], []);
+    Extract::factory()->create()->syncPriorityActions([['priority_action_id' => $inUse->id]]);
     $this->import->update(['kept_priority_action_ids' => [$keep->id]]);
     $gone = $this->assessment->priorityActions()->where('code', '2.1')->first();
     $goneKeywords = $gone->searchTerms()->pluck('id')->all();
