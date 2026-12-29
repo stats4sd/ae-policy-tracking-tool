@@ -221,6 +221,27 @@ describe('the documents table', function () {
     });
 });
 
+describe('the documents table header actions', function () {
+    it('leaves every document out, on every page, and then imports all that can be imported', function () {
+        $docs = collect(range(1, 60))->map(fn ($n) => MappingFixtures::document($this->import, "Doc {$n}"));
+        $broken = MappingFixtures::document($this->import, 'Broken', [], ['unsupported_reason' => 'Not a PDF']);
+        $table = livewire(DocumentsRelationManager::class, ['ownerRecord' => $this->import, 'pageClass' => ViewImport::class]);
+
+        $table->callTableAction('leaveAllOut');
+        expect($this->import->documents()->where('include', true)->count())->toBe(0);
+
+        $table->callTableAction('importAll');
+        expect($this->import->documents()->where('include', true)->count())->toBe(60)->and($broken->fresh()->include)->toBeFalse();
+    });
+
+    it('is hidden once the mapping is confirmed', function () {
+        $this->import->update(['mapping_confirmed_at' => now()]);
+
+        livewire(DocumentsRelationManager::class, ['ownerRecord' => $this->import, 'pageClass' => ViewImport::class])
+            ->assertTableActionHidden('leaveAllOut')->assertTableActionHidden('importAll');
+    });
+});
+
 describe('the unused actions', function () {
     it('keeps and releases an action that no code uses', function () {
         $action = $this->assessment->priorityActions()->orderBy('id')->first();

@@ -164,3 +164,30 @@ describe('anchoring a quotation across pages', function () {
         expect($result->tier)->toBe(AnchorTier::PageOnly)->and([$result->startOffset, $result->endOffset])->toBe([0, 0]);
     });
 });
+
+describe('a short segment on the edge of a cross-page quotation', function () {
+    $first = 'Clause one ends here and the page goes on with more words about marketing agents and their duties to growers in all of the coffee growing counties of the country.';
+    $second = "## Section 2\n\nA subsidiary heading. The power of the board to act and the money it holds are described below, with a long text that goes on and on about coffee.\n\n".str_repeat('More text about the sector and its rules. ', 30)."\n\nThe CAP. mark appears here, far down the page, in the middle of a sentence.";
+
+    it('is not placed on a coincidental match far from the top of the last page', function () use ($first, $second) {
+        // Atlas read the running header "CAP." at the top of page 2. The platform leaves headers out.
+        $result = anchorer()->anchor([new TextSegment(1, $first), new TextSegment(2, 'CAP.')], [1 => $first, 2 => $second]);
+
+        expect($result->tier)->toBe(AnchorTier::Exact)
+            ->and($result->endOffset)->toBe(0)
+            ->and($result->segments[1]['dropped'])->toBeTrue();
+    });
+
+    it('is not placed far from the bottom of the first page either', function () {
+        $page = "The word coffee appears here, early on the page.\n\n".str_repeat('Plenty of other text that fills the page. ', 40);
+        $result = anchorer()->anchor([new TextSegment(1, 'coffee'), new TextSegment(2, 'Start of page two with enough words to be found at the top of it, here.')], [1 => $page, 2 => 'Start of page two with enough words to be found at the top of it, here. And more.']);
+
+        expect($result->startOffset)->toBe(mb_strlen($page))->and($result->segments[0]['dropped'])->toBeTrue();
+    });
+
+    it('still accepts a match at the top of the last page, behind a heading', function () use ($first, $second) {
+        $result = anchorer()->anchor([new TextSegment(1, $first), new TextSegment(2, 'A subsidiary heading.')], [1 => $first, 2 => $second]);
+
+        expect($result->endOffset)->toBeGreaterThan(0)->and(mb_substr($second, 0, $result->endOffset))->toEndWith('A subsidiary heading');
+    });
+});

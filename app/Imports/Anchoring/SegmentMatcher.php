@@ -46,7 +46,7 @@ class SegmentMatcher
         }
 
         // Step 2: the whole segment.
-        $at = $page->find($whole->text, self::MAX_OCCURRENCES);
+        $at = $this->atTheEdge($page, $page->find($whole->text, self::MAX_OCCURRENCES), $total, $edge);
         if ($at !== []) {
             $start = $this->closest($at, $segment->expectedRatio, $page->length);
 
@@ -55,7 +55,7 @@ class SegmentMatcher
 
         // Step 2b: the whole segment but for a few stray characters at either end (a footnote number, a bullet that the
         // page has elsewhere).
-        $trimmed = $this->trimmedEnds($page, $whole, $segment->expectedRatio);
+        $trimmed = $this->trimmedEnds($page, $whole, $segment->expectedRatio, $edge);
         if ($trimmed !== null) {
             return $trimmed;
         }
@@ -90,11 +90,43 @@ class SegmentMatcher
             default => AnchorTier::PageOnly,
         };
 
+        // A match that is not where the segment must be (the top of a last page, the bottom of a first one) is a coincidence.
+        if ($tier !== AnchorTier::PageOnly
+            && $this->atTheEdge($page, [$first['position']], $last['position'] + $last['length'] - $first['position'], $edge) === []) {
+            $tier = AnchorTier::PageOnly;
+        }
+
         if ($tier === AnchorTier::PageOnly) {
             return new SegmentMatch(AnchorTier::PageOnly, null, null, $found, $total);
         }
 
         return new SegmentMatch($tier, $page->starts[$first['position']], $page->ends[$last['position'] + $last['length'] - 1], $found, $total);
+    }
+
+    /**
+     * How far from the edge of the page a segment may be and still count as being at it, in letters and digits: room for
+     * a running header or a heading that the source read and the platform left out, or the other way round.
+     */
+    private const EDGE_TOLERANCE = 400;
+
+    /**
+     * Keeps the matches that are where the segment has to be. A last segment starts at the top of its page and a first
+     * one ends at the bottom of its page, so a match somewhere in the middle is a coincidence (a three-letter segment
+     * such as "CAP." occurs in many places).
+     *
+     * @param  list<int>  $positions  where the match starts, in letters and digits
+     * @param  int  $length  length of the match, in letters and digits
+     * @return list<int>
+     */
+    private function atTheEdge(NormalisedText $page, array $positions, int $length, ?string $edge): array
+    {
+        if ($edge === null) {
+            return $positions;
+        }
+
+        return array_values(array_filter($positions, fn (int $start): bool => $edge === 'last'
+            ? $start <= self::EDGE_TOLERANCE
+            : $start + $length >= $page->length - self::EDGE_TOLERANCE));
     }
 
     /** Longest run of stray characters taken off either end of a segment that is otherwise found whole. */
@@ -109,7 +141,7 @@ class SegmentMatcher
     /** Most lines taken off as header or footer. */
     private const NOISE_LINES = 3;
 
-    private function trimmedEnds(NormalisedText $page, NormalisedText $whole, ?float $ratio): ?SegmentMatch
+    private function trimmedEnds(NormalisedText $page, NormalisedText $whole, ?float $ratio, ?string $edge): ?SegmentMatch
     {
         $total = $whole->length;
         if ($total < self::MIN_TRIMMED + 2) {
@@ -124,7 +156,7 @@ class SegmentMatcher
                     continue;
                 }
                 $needle = implode('', array_slice($chars, $lead, $total - $lead - $tail));
-                $at = $page->find($needle, self::MAX_OCCURRENCES);
+                $at = $this->atTheEdge($page, $page->find($needle, self::MAX_OCCURRENCES), $total - $lead - $tail, $edge);
                 if ($at === []) {
                     continue;
                 }

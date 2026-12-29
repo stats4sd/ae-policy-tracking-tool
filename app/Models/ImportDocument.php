@@ -13,6 +13,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<int, string>|null $group_names
  * @property int|null $document_type_id
  * @property bool $include
+ * @property int|null $policy_document_id
+ * @property string|null $build_status pending, building, built or failed
+ * @property string|null $build_error
+ * @property int $page_count
+ * @property string $name
+ * @property string $source_ref
+ * @property string $source_guid
+ * @property string|null $content_hash
  */
 class ImportDocument extends Model
 {
