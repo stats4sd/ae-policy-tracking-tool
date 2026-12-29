@@ -43,8 +43,8 @@ beforeEach(function () {
 describe('Extract without a page number', function () {
 
     it('has no end page and an empty page range', function () {
-        expect($this->legacy->endPage())->toBeNull()
-            ->and($this->legacy->pageRange())->toBe('');
+        expect($this->legacy->end_page)->toBeNull()
+            ->and($this->legacy->page_range)->toBe('');
     });
 
     it('is listed on the Review Extracts page', function () {
