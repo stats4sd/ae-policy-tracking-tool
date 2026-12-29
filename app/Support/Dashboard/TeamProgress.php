@@ -9,6 +9,8 @@ use App\Filament\App\Resources\Extracts\ExtractResource;
 use App\Filament\App\Resources\Imports\ImportResource;
 use App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource;
 use App\Models\Assessment;
+use App\Models\PolicyDocument;
+use App\Models\PriorityAction;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -95,8 +97,8 @@ class TeamProgress
             ->first();
 
         $priorityActions = $this->summary->priorityActions();
-        $unscored = (int) $priorityActions->sum(fn (array $action) => $action['profile']->unscored);
-        $links = (int) $priorityActions->sum(fn (array $action) => $action['profile']->total());
+        $unscored = (int) $priorityActions->sum(fn (PriorityAction $action) => $this->summary->profileOf($action)->unscored);
+        $links = (int) $priorityActions->sum(fn (PriorityAction $action) => $this->summary->profileOf($action)->total());
 
         return $this->counts = [
             'documents' => (int) $documents->total,
@@ -255,13 +257,14 @@ class TeamProgress
             ->pluck(DB::raw('count(*)'), 'link.priority_action_id');
 
         return $this->summary->priorityActions()
-            ->map(fn (array $action) => [
-                'id' => $action['id'],
-                'code' => $action['code'],
-                'short_name' => $action['short_name'],
-                'to_review' => (int) ($toReview[$action['id']] ?? 0),
-                'unscored' => $action['profile']->unscored,
-                'url' => ExtractResource::getUrl('index', ['tab' => $action['id']]),
+            ->toBase()
+            ->map(fn (PriorityAction $action) => [
+                'id' => $action->id,
+                'code' => $action->code,
+                'short_name' => $action->display_name,
+                'to_review' => (int) ($toReview[$action->id] ?? 0),
+                'unscored' => $this->summary->profileOf($action)->unscored,
+                'url' => ExtractResource::getUrl('index', ['tab' => $action->id]),
             ])
             ->filter(fn (array $row) => $row['to_review'] + $row['unscored'] > 0)
             ->sortByDesc(fn (array $row) => $row['to_review'] + $row['unscored'])
@@ -275,9 +278,10 @@ class TeamProgress
      */
     public function missingStatements(): Collection
     {
-        return $this->summary->priorityActions()
-            ->filter(fn (array $action) => $action['profile']->hasEvidence() && $action['statements'] === 0)
-            ->map(fn (array $action) => ['id' => $action['id'], 'code' => $action['code'], 'short_name' => $action['short_name']])
+        return $this->summary->priorityActionsWithEvidence()
+            ->toBase()
+            ->filter(fn (PriorityAction $action) => $action->statements_count === 0)
+            ->map(fn (PriorityAction $action) => ['id' => $action->id, 'code' => $action->code, 'short_name' => $action->display_name])
             ->values();
     }
 
@@ -294,16 +298,16 @@ class TeamProgress
         $currentYear = (int) now()->year;
         $assessmentYear = (int) ($this->assessment->year ?: $currentYear);
 
-        [$dated, $undated] = $this->summary->documents()->partition(fn (array $document) => $document['year'] !== null);
+        [$dated, $undated] = $this->summary->documents()->toBase()->partition(fn (PolicyDocument $document) => $document->year !== null);
 
         $documents = $dated
-            ->map(fn (array $document) => [
-                'id' => $document['id'],
-                'title' => $document['title'],
-                'year' => $document['year'],
-                'end_year' => $document['end_year'],
-                'end' => max($document['year'], $document['end_year'] ?? $currentYear),
-                'expired' => $document['end_year'] !== null && $document['end_year'] < $assessmentYear,
+            ->map(fn (PolicyDocument $document) => [
+                'id' => $document->id,
+                'title' => $document->display_title,
+                'year' => $document->year,
+                'end_year' => $document->end_year,
+                'end' => max($document->year, $document->end_year ?? $currentYear),
+                'expired' => $document->end_year !== null && $document->end_year < $assessmentYear,
             ])
             ->sortBy([['year', 'asc'], ['title', 'asc']])
             ->values();

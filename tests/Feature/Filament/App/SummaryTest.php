@@ -6,6 +6,7 @@ use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\RecommendedAction;
 use App\Models\User;
+use App\Support\Dashboard\AssessmentSummary;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
@@ -37,8 +38,8 @@ it('shows the recommendation scores and the openings found in the evidence', fun
 
     livewire(Summary::class)
         ->assertSuccessful()
-        ->assertViewHas('index', 0.2)
-        ->assertViewHas('recommendations', fn ($recommendations) => $recommendations[3]['profile']->score() === 1)
+        ->assertViewHas('summary', fn (AssessmentSummary $summary) => $summary->index() === 0.2
+            && $summary->profileOf($summary->recommendations()[3])->score() === 1)
         ->assertSee('1 regressive quotation in 1 document');
 });
 

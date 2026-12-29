@@ -24,6 +24,8 @@ class PolicyDocument extends Model implements HasMedia
     protected $casts = [
         'text_direction' => TextDirection::class,
         'processing' => 'boolean',
+        'year' => 'integer',
+        'end_year' => 'integer',
     ];
 
     /** @return BelongsTo<Assessment, $this> */
@@ -112,6 +114,14 @@ class PolicyDocument extends Model implements HasMedia
         $this->deleteAutomaticExtracts();
         $this->processing();
         PolicyDocumentAutoSearch::dispatch($this);
+    }
+
+    /** The short title, or the full name when there is no short title. */
+    protected function displayTitle(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => $this->short_title ?: $this->name,
+        );
     }
 
     /** @return Attribute<string, $this> */

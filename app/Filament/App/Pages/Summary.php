@@ -11,7 +11,6 @@ use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
 use App\Models\RecommendedAction;
 use App\Models\Score;
-use App\Models\Statement;
 use App\Support\Dashboard\AssessmentSummary;
 use App\Support\Dashboard\EntryPointFinder;
 use BackedEnum;
@@ -212,12 +211,12 @@ class Summary extends Page
             Select::make('priority_action_id')
                 ->label('Priority action')
                 ->options(fn () => $this->assessment()->priorityActions()->ordered()->get()
-                    ->mapWithKeys(fn (PriorityAction $action) => [$action->id => "{$action->code} {$action->short_name}"]))
+                    ->mapWithKeys(fn (PriorityAction $action) => [$action->id => "{$action->code} {$action->display_name}"]))
                 ->searchable(),
             Select::make('policy_document_id')
                 ->label('Policy document it targets')
                 ->options(fn () => $this->assessment()->policyDocuments()->orderBy('name')->get()
-                    ->mapWithKeys(fn (PolicyDocument $document) => [$document->id => $document->short_title ?: $document->name]))
+                    ->pluck('display_title', 'id'))
                 ->searchable(),
         ];
     }
@@ -249,30 +248,24 @@ class Summary extends Page
 
         return [
             'assessment' => $assessment,
+            'summary' => $summary,
             'scores' => Score::scaleNames(),
-            'overall' => $summary->overall(),
-            'index' => $summary->index(),
-            'quotationCount' => $summary->quotationCount(),
-            'recommendations' => $summary->recommendations(),
-            'priorityActions' => $priorityActions->groupBy('recommendation_id'),
-            'priorityActionCount' => $priorityActions->count(),
-            'evidencedCount' => $priorityActions->filter(fn (array $action) => $action['profile']->hasEvidence())->count(),
             'recommendedActions' => $assessment->recommendedActions()->with(['priorityAction', 'policyDocument'])->get(),
             'entryPoints' => (new EntryPointFinder($summary))->all(),
             'openingTypes' => OpeningType::cases(),
             'selected' => $selected,
             'selectedDocuments' => $selected === null ? collect() : $documents
-                ->filter(fn (array $document) => isset($document['by_priority_action'][$selected['id']]))
-                ->sortByDesc(fn (array $document) => $document['by_priority_action'][$selected['id']]->total())
+                ->filter(fn (PolicyDocument $document) => $summary->profileOf($document, $selected)->hasEvidence())
+                ->sortByDesc(fn (PolicyDocument $document) => $summary->profileOf($document, $selected)->total())
                 ->take(8)
                 ->values(),
             'evidenceKinds' => OpeningType::withQuotations(),
             'quotations' => $selected === null
                 ? collect()
-                : $summary->quotations($selected['id'], $this->evidence, self::EVIDENCE_LIMIT),
+                : $summary->quotations($selected, $this->evidence, self::EVIDENCE_LIMIT),
             'statements' => $selected === null
                 ? collect()
-                : Statement::query()->where('priority_action_id', $selected['id'])->with('theme')->limit(5)->get(),
+                : $selected->statements()->with('theme')->limit(5)->get(),
             'documents' => $this->allDocuments ? $documents : $documents->take(self::DOCUMENT_LIMIT),
             'documentCount' => $documents->count(),
             'documentLimit' => self::DOCUMENT_LIMIT,

@@ -20,12 +20,13 @@ describe('scores', function () {
         ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '3.1'), [2, 3]);
         ScoredEvidence::quotations($this->document, ScoredEvidence::priorityAction($this->assessment, '3.2'), [5, -2, 'constraint']);
 
-        $recommendation = AssessmentSummary::for($this->assessment)->recommendations()[3];
+        $summary = AssessmentSummary::for($this->assessment);
+        $recommendation = $summary->recommendations()[3];
 
-        expect($recommendation['profile']->score())->toBe(2)
-            ->and($recommendation['profile']->constraints)->toBe(1)
-            ->and($recommendation['priority_actions'])->toBe(2)
-            ->and($recommendation['evidenced'])->toBe(2);
+        expect($summary->profileOf($recommendation)->score())->toBe(2)
+            ->and($summary->profileOf($recommendation)->constraints)->toBe(1)
+            ->and($summary->priorityActions($recommendation))->toHaveCount(2)
+            ->and($summary->priorityActionsWithEvidence($recommendation))->toHaveCount(2);
     });
 
     it('gives the index as the mean of the five recommendation scores, counting those without evidence as 0', function () {
@@ -72,9 +73,9 @@ describe('scores', function () {
 
         $summary = AssessmentSummary::for($this->assessment);
 
-        expect($summary->recommendations()[1]['profile']->total())->toBe(1)
-            ->and($summary->priorityActions()[$first->id]['profile']->total())->toBe(1)
-            ->and($summary->priorityActions()[$second->id]['profile']->total())->toBe(1);
+        expect($summary->profileOf($summary->recommendations()[1])->total())->toBe(1)
+            ->and($summary->profileOf($first)->total())->toBe(1)
+            ->and($summary->profileOf($second)->total())->toBe(1);
     });
 
     it('scores each document by recommendation from its own quotations', function () {
@@ -83,19 +84,20 @@ describe('scores', function () {
         ScoredEvidence::quotations($this->document, $action, [4]);
         ScoredEvidence::quotations($second, $action, [1, -3]);
 
-        $documents = AssessmentSummary::for($this->assessment)->documents()->keyBy('id');
+        $summary = AssessmentSummary::for($this->assessment);
+        $recommendation = $summary->recommendations()[4];
 
-        expect($documents[$this->document->id]['by_recommendation'][4]->score())->toBe(4)
-            ->and($documents[$second->id]['by_recommendation'][4]->score())->toBe(-2);
+        expect($summary->profileOf($this->document, $recommendation)->score())->toBe(4)
+            ->and($summary->profileOf($second, $recommendation)->score())->toBe(-2);
     });
 
     it('lists the quotations behind a score, most regressive first', function () {
         $action = ScoredEvidence::priorityAction($this->assessment, '3.1');
         ScoredEvidence::quotations($this->document, $action, [-1, -4, 2]);
 
-        $quotations = AssessmentSummary::for($this->assessment)->quotations($action->id, OpeningType::PerverseIncentive);
+        $quotations = AssessmentSummary::for($this->assessment)->quotations($action, OpeningType::PerverseIncentive);
 
-        expect($quotations->pluck('score')->map(fn ($score) => (int) $score)->all())->toBe([-4, -1]);
+        expect($quotations->map(fn (Extract $quotation) => $quotation->score->scalePlace())->all())->toBe([-4, -1]);
     });
 });
 
@@ -110,7 +112,7 @@ describe('entry points', function () {
         ScoredEvidence::quotations($this->document, $strong, [4, 4, 5, 3, 3]);
 
         $entries = collect((new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all())
-            ->map(fn ($found) => $found->pluck('priority_action_id')->all());
+            ->map(fn ($found) => $found->pluck('priorityAction.id')->all());
 
         expect($entries[OpeningType::PerverseIncentive->value])->toBe([$regressive->id])
             ->and($entries[OpeningType::Commitment->value])->toBe([$commitments->id])
@@ -127,7 +129,7 @@ describe('entry points', function () {
 
         $perverse = (new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all()[OpeningType::PerverseIncentive->value];
 
-        expect($perverse->pluck('priority_action_id')->all())->toBe([$severe->id, $mild->id]);
+        expect($perverse->pluck('priorityAction.id')->all())->toBe([$severe->id, $mild->id]);
     });
 
     it('finds the policies that end around the assessment year', function (?int $endYear, bool $isWindow) {
@@ -136,7 +138,7 @@ describe('entry points', function () {
 
         $windows = (new EntryPointFinder(AssessmentSummary::for($this->assessment)))->all()[OpeningType::Window->value];
 
-        expect($windows->pluck('policy_document_id')->all())->toBe($isWindow ? [$this->document->id] : []);
+        expect($windows->pluck('policyDocument.id')->all())->toBe($isWindow ? [$this->document->id] : []);
     })->with([
         'ended two years before' => [2024, false],
         'ended last year' => [2025, true],

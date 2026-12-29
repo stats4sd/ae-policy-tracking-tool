@@ -221,3 +221,13 @@ describe('Priority actions of one assessment', function () {
     });
 
 });
+
+it('is shown by its short name, or by its name when it has no short name', function (?string $shortName, string $expected) {
+    $priorityAction = PriorityAction::factory()->make(['name' => 'Support farmer seed systems', 'short_name' => $shortName]);
+
+    expect($priorityAction->display_name)->toBe($expected);
+})->with([
+    'with a short name' => ['Seed systems', 'Seed systems'],
+    'without a short name' => [null, 'Support farmer seed systems'],
+    'with an empty short name' => ['', 'Support farmer seed systems'],
+]);

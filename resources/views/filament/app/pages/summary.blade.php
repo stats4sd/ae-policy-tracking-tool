@@ -21,7 +21,7 @@
                     @if($yearRange)
                         ({{ $yearRange[0] }}–{{ $yearRange[1] }})
                     @endif
-                    · {{ number_format($quotationCount) }} verified {{ Str::plural('quotation', $quotationCount) }}
+                    · {{ number_format($summary->quotationCount()) }} verified {{ Str::plural('quotation', $summary->quotationCount()) }}
                 </p>
             </div>
             <x-filament::badge :color="$assessment->status->getColor()" size="lg">{{ $assessment->status->getLabel() }}</x-filament::badge>
@@ -33,7 +33,7 @@
             </div>
         @endif
 
-        @if($quotationCount === 0)
+        @if($summary->quotationCount() === 0)
             <x-filament::section class="dash-section">
                 <p class="text-sm text-gray-600">
                     There are no verified quotations yet. The summary fills in as quotations are verified, linked to priority actions and scored.
@@ -44,28 +44,28 @@
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div class="border border-gray-200 bg-white p-4" title="Mean of the five recommendation scores, each from -4 to +5">
                     <div class="flex items-center gap-2">
-                        <span class="text-2xl font-semibold text-gray-900 tabular-nums">{{ $index === null ? '–' : number_format($index, 1) }}</span>
+                        <span class="text-2xl font-semibold text-gray-900 tabular-nums">{{ $summary->index() === null ? '–' : number_format($summary->index(), 1) }}</span>
                         <span class="text-sm text-gray-500">of 5</span>
                     </div>
                     <div class="mt-1 text-sm text-gray-600">policy index: mean of the five recommendation scores</div>
                 </div>
-                <x-dashboard.stat :value="$evidencedCount" :of="$priorityActionCount" label="priority actions with evidence"/>
-                <x-dashboard.stat :value="number_format($overall->supportive())" label="supportive quotations"/>
-                <x-dashboard.stat :value="number_format($overall->regressive())" label="regressive quotations"/>
-                <x-dashboard.stat :value="number_format($overall->constraints)" label="constraints named by the policies"/>
+                <x-dashboard.stat :value="$summary->priorityActionsWithEvidence()->count()" :of="$summary->priorityActions()->count()" label="priority actions with evidence"/>
+                <x-dashboard.stat :value="number_format($summary->overall()->supportive())" label="supportive quotations"/>
+                <x-dashboard.stat :value="number_format($summary->overall()->regressive())" label="regressive quotations"/>
+                <x-dashboard.stat :value="number_format($summary->overall()->constraints)" label="constraints named by the policies"/>
             </div>
 
             {{-- Recommendation scores --}}
             <x-filament::section class="header-dark dash-section" heading="CFS RECOMMENDATIONS"
                                  description="Score of each recommendation: highest alignment score, plus 1 if any quotation is exemplary, minus the most severe regressive score">
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    @foreach($recommendations as $recommendation)
-                        @php($profile = $recommendation['profile'])
-                        <div class="flex flex-col gap-2 border border-gray-200 bg-white p-3" wire:key="recommendation-{{ $recommendation['id'] }}">
+                    @foreach($summary->recommendations() as $recommendation)
+                        @php($profile = $summary->profileOf($recommendation))
+                        <div class="flex flex-col gap-2 border border-gray-200 bg-white p-3" wire:key="recommendation-{{ $recommendation->id }}">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="text-sm">
-                                    <span class="font-mono text-xs text-gray-500">Rec {{ $recommendation['code'] }}</span>
-                                    <div class="font-medium text-gray-800" title="{{ $recommendation['name'] }}">{{ $recommendation['short_title'] }}</div>
+                                    <span class="font-mono text-xs text-gray-500">Rec {{ $recommendation->code ?: $recommendation->id }}</span>
+                                    <div class="font-medium text-gray-800" title="{{ $recommendation->name }}">{{ $recommendation->display_title }}</div>
                                 </div>
                                 <x-dashboard.score-chip :score="$profile->scored() > 0 ? $profile->score() : null" class="h-10 w-12 shrink-0 text-lg! font-semibold"/>
                             </div>
@@ -73,9 +73,9 @@
                             <x-dashboard.score-bar :profile="$profile" height="h-3"/>
                             <p class="mt-auto text-xs text-gray-500">
                                 {{ number_format($profile->scored()) }} scored · {{ number_format($profile->constraints) }} {{ Str::plural('constraint', $profile->constraints) }}
-                                · {{ $recommendation['documents'] }} {{ Str::plural('document', $recommendation['documents']) }}
+                                · {{ $summary->documentCountOf($recommendation) }} {{ Str::plural('document', $summary->documentCountOf($recommendation)) }}
                                 <br>
-                                {{ $recommendation['evidenced'] }} of {{ $recommendation['priority_actions'] }} priority actions with evidence
+                                {{ $summary->priorityActionsWithEvidence($recommendation)->count() }} of {{ $summary->priorityActions($recommendation)->count() }} priority actions with evidence
                             </p>
                         </div>
                     @endforeach
@@ -110,7 +110,7 @@
                                         <button type="button" class="font-mono text-xs text-gray-500 hover:text-primary-600"
                                                 wire:click="selectPa('{{ $action->priorityAction->code }}', '{{ $action->opening_type->value }}')"
                                                 title="Show the evidence for this priority action">
-                                            PA {{ $action->priorityAction->code }} · {{ $action->priorityAction->short_name }}
+                                            PA {{ $action->priorityAction->code }} · {{ $action->priorityAction->display_name }}
                                         </button>
                                     @endif
                                 </div>
@@ -121,7 +121,7 @@
                                 @if($action->policyDocument)
                                     <p class="mt-1 text-xs text-gray-500">
                                         Targets:
-                                        <a class="underline hover:text-primary-600" href="{{ PolicyDocumentResource::getUrl('review', ['record' => $action->policyDocument]) }}">{{ $action->policyDocument->short_title ?: $action->policyDocument->name }}</a>
+                                        <a class="underline hover:text-primary-600" href="{{ PolicyDocumentResource::getUrl('review', ['record' => $action->policyDocument]) }}">{{ $action->policyDocument->display_title }}</a>
                                     </p>
                                 @endif
                                 @if($prep)
@@ -150,7 +150,7 @@
             @endif
         </x-filament::section>
 
-        @if($quotationCount > 0)
+        @if($summary->quotationCount() > 0)
             {{-- Openings found in the evidence --}}
             <x-filament::section class="header-dark dash-section" heading="OPENINGS IN THE EVIDENCE"
                                  description="Where do the scored quotations suggest potential actions? Included to help the team and partners draft the recommended actions.">
@@ -180,26 +180,26 @@
                                 <ul class="mt-3 divide-y divide-gray-100 text-sm">
                                     @foreach($entries as $entry)
                                         <li class="py-2" @if($loop->index >= 3) x-show="all" x-cloak @endif>
-                                            @if($entry['code'] !== null)
+                                            @if($entry->priorityAction)
                                                 <button type="button" class="text-left font-medium text-gray-900 hover:text-primary-600"
-                                                        wire:click="selectPa('{{ $entry['code'] }}', '{{ $type->value }}')"
+                                                        wire:click="selectPa('{{ $entry->priorityAction->code }}', '{{ $type->value }}')"
                                                         x-on:click="document.getElementById('priority-action-detail')?.scrollIntoView({ behavior: 'smooth' })"
                                                         title="Show the evidence">
-                                                    <span class="font-mono text-xs text-gray-500">PA {{ $entry['code'] }}</span>
-                                                    {{ $entry['title'] }}
+                                                    <span class="font-mono text-xs text-gray-500">PA {{ $entry->priorityAction->code }}</span>
+                                                    {{ $entry->title() }}
                                                 </button>
                                             @else
                                                 <a class="font-medium text-gray-900 hover:text-primary-600"
-                                                   href="{{ PolicyDocumentResource::getUrl('review', ['record' => $entry['policy_document_id']]) }}">{{ $entry['title'] }}</a>
+                                                   href="{{ PolicyDocumentResource::getUrl('review', ['record' => $entry->policyDocument]) }}">{{ $entry->title() }}</a>
                                             @endif
-                                            <p class="text-xs text-gray-600">{{ $entry['headline'] }}</p>
+                                            <p class="text-xs text-gray-600">{{ $entry->headline }}</p>
                                             @if($prep)
                                                 <div class="mt-1">
                                                     {{ ($this->addRecommendedAction)([
                                                         'opening_type' => $type->value,
-                                                        'title' => $entry['suggestion'],
-                                                        'priority_action_id' => $entry['priority_action_id'],
-                                                        'policy_document_id' => $entry['policy_document_id'],
+                                                        'title' => $entry->suggestion,
+                                                        'priority_action_id' => $entry->priorityAction?->id,
+                                                        'policy_document_id' => $entry->policyDocument?->id,
                                                     ])->label('Write an action for this')->link()->size('xs') }}
                                                 </div>
                                             @endif
@@ -220,33 +220,34 @@
             <x-filament::section class="header-dark dash-section" heading="PRIORITY ACTIONS"
                                  description="Score and score mix of each priority action of this assessment. Select one to see the detail.">
                 <div class="space-y-3 overflow-x-auto">
-                    @foreach($recommendations as $recommendation)
+                    @foreach($summary->recommendations() as $recommendation)
                         <div class="grid min-w-[640px] grid-cols-[11rem_1fr] items-center gap-3">
                             <div class="text-sm">
-                                <span class="font-mono text-xs text-gray-500">Rec {{ $recommendation['code'] }}</span>
-                                <div class="font-medium text-gray-800">{{ $recommendation['short_title'] }}</div>
+                                <span class="font-mono text-xs text-gray-500">Rec {{ $recommendation->code ?: $recommendation->id }}</span>
+                                <div class="font-medium text-gray-800">{{ $recommendation->display_title }}</div>
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                @forelse($priorityActions[$recommendation['id']] ?? [] as $action)
+                                @forelse($summary->priorityActions($recommendation) as $action)
+                                    @php($profile = $summary->profileOf($action))
                                     <button type="button"
-                                            wire:key="priority-action-{{ $action['id'] }}"
-                                            wire:click="selectPa('{{ $action['code'] }}')"
-                                            title="PA {{ $action['code'] }}: {{ $action['short_name'] }}"
+                                            wire:key="priority-action-{{ $action->id }}"
+                                            wire:click="selectPa('{{ $action->code }}')"
+                                            title="PA {{ $action->code }}: {{ $action->display_name }}"
                                             @class([
                                                 'flex h-16 w-28 flex-col justify-between border p-1.5 text-left',
-                                                'border-gray-200 bg-white hover:border-primary-400' => $action['profile']->hasEvidence(),
-                                                'dash-gap-cell border-gray-200' => ! $action['profile']->hasEvidence(),
-                                                'ring-2 ring-primary-600 ring-offset-1' => $action['id'] === $selected['id'],
+                                                'border-gray-200 bg-white hover:border-primary-400' => $profile->hasEvidence(),
+                                                'dash-gap-cell border-gray-200' => ! $profile->hasEvidence(),
+                                                'ring-2 ring-primary-600 ring-offset-1' => $action->is($selected),
                                             ])>
                                         <span class="flex items-center justify-between font-mono text-xs">
-                                            {{ $action['code'] }}
-                                            @if($action['profile']->scored() > 0)
-                                                <x-dashboard.score-chip :score="$action['profile']->score()" class="h-4 w-7"/>
+                                            {{ $action->code }}
+                                            @if($profile->scored() > 0)
+                                                <x-dashboard.score-chip :score="$profile->score()" class="h-4 w-7"/>
                                             @endif
                                         </span>
-                                        @if($action['profile']->hasEvidence())
-                                            <x-dashboard.score-bar :profile="$action['profile']" height="h-3"/>
-                                            <span class="text-[10px] text-gray-500">{{ $action['profile']->total() }} in {{ $action['documents'] }} {{ Str::plural('doc', $action['documents']) }}</span>
+                                        @if($profile->hasEvidence())
+                                            <x-dashboard.score-bar :profile="$profile" height="h-3"/>
+                                            <span class="text-[10px] text-gray-500">{{ $profile->total() }} in {{ $summary->documentCountOf($action) }} {{ Str::plural('doc', $summary->documentCountOf($action)) }}</span>
                                         @else
                                             <span class="text-[10px] text-gray-500">no evidence</span>
                                         @endif
@@ -262,9 +263,10 @@
 
             {{-- Priority action detail --}}
             @if($selected)
-                @php($profile = $selected['profile'])
+                @php($profile = $summary->profileOf($selected))
+                @php($selectedDocumentCount = $summary->documentCountOf($selected))
                 <div id="priority-action-detail" class="scroll-mt-20">
-                    <x-filament::section class="header-dark dash-section" :heading="'PRIORITY ACTION '.$selected['code']" :description="$selected['name']">
+                    <x-filament::section class="header-dark dash-section" :heading="'PRIORITY ACTION '.$selected->code" :description="$selected->name">
                         @if(! $profile->hasEvidence())
                             <p class="text-sm text-gray-600">No verified evidence was found for this priority action in the documents reviewed. This is a policy gap for the assessment.</p>
                         @else
@@ -298,18 +300,18 @@
                                         <p class="mb-2 text-xs font-semibold uppercase text-gray-500">Documents with the most evidence</p>
                                         <div class="space-y-2">
                                             @foreach($selectedDocuments as $document)
-                                                @php($documentProfile = $document['by_priority_action'][$selected['id']])
+                                                @php($documentProfile = $summary->profileOf($document, $selected))
                                                 <div class="grid grid-cols-[12rem_1fr_2.5rem_2rem] items-center gap-2 text-sm">
-                                                    <a class="truncate text-gray-700 hover:text-primary-600" title="{{ $document['title'] }}"
-                                                       href="{{ PolicyDocumentResource::getUrl('review', ['record' => $document['id']]) }}">{{ $document['title'] }}</a>
+                                                    <a class="truncate text-gray-700 hover:text-primary-600" title="{{ $document->display_title }}"
+                                                       href="{{ PolicyDocumentResource::getUrl('review', ['record' => $document]) }}">{{ $document->display_title }}</a>
                                                     <x-dashboard.score-bar :profile="$documentProfile" height="h-3"/>
                                                     <span class="text-right text-xs tabular-nums text-gray-500">{{ $documentProfile->total() }}</span>
                                                     <x-dashboard.score-chip :score="$documentProfile->scored() > 0 ? $documentProfile->score() : null" class="h-5 w-7"/>
                                                 </div>
                                             @endforeach
                                         </div>
-                                        @if($selected['documents'] > $selectedDocuments->count())
-                                            <p class="mt-2 text-xs text-gray-500">and {{ $selected['documents'] - $selectedDocuments->count() }} more {{ Str::plural('document', $selected['documents'] - $selectedDocuments->count()) }}</p>
+                                        @if($selectedDocumentCount > $selectedDocuments->count())
+                                            <p class="mt-2 text-xs text-gray-500">and {{ $selectedDocumentCount - $selectedDocuments->count() }} more {{ Str::plural('document', $selectedDocumentCount - $selectedDocuments->count()) }}</p>
                                         @endif
                                     </div>
                                     @if($statements->isNotEmpty())
@@ -349,16 +351,16 @@
                                                 <li class="border border-gray-200 p-3 text-sm" wire:key="quotation-{{ $quotation->id }}">
                                                     <div class="flex items-center justify-between gap-2">
                                                         <a class="truncate text-xs font-semibold text-gray-600 hover:text-primary-600"
-                                                           href="{{ PolicyDocumentResource::getUrl('review', ['record' => $quotation->document_id]) }}">
-                                                            {{ $quotation->document }}@if($quotation->year) ({{ $quotation->year }})@endif @if($quotation->page)· p. {{ $quotation->page }}@endif
+                                                           href="{{ PolicyDocumentResource::getUrl('review', ['record' => $quotation->policyDocument]) }}">
+                                                            {{ $quotation->policyDocument->display_title }}@if($quotation->policyDocument->year) ({{ $quotation->policyDocument->year }})@endif @if($quotation->page_number)· p. {{ $quotation->page_number }}@endif
                                                         </a>
-                                                        @if($quotation->score !== null)
-                                                            <x-dashboard.score-chip :score="(int) $quotation->score" class="h-5 w-7 shrink-0" :title="$quotation->score_name"/>
-                                                        @else
+                                                        @if($quotation->score->isConstraint())
                                                             <span class="inline-block h-3 w-3 shrink-0 rounded-sm score-bg-constraint" title="Constraint"></span>
+                                                        @else
+                                                            <x-dashboard.score-chip :score="$quotation->score->scalePlace()" class="h-5 w-7 shrink-0" :title="$quotation->score->name"/>
                                                         @endif
                                                     </div>
-                                                    <p class="mt-1 text-gray-800">{{ Str::limit(Str::squish($quotation->text), 420) }}</p>
+                                                    <p class="mt-1 text-gray-800">{{ Str::limit(Str::squish($quotation->extract), 420) }}</p>
                                                 </li>
                                             @endforeach
                                         </ul>
@@ -380,8 +382,8 @@
                             <tr>
                                 <th></th>
                                 <th class="px-1 text-xs font-normal text-gray-500">Year</th>
-                                @foreach($recommendations as $recommendation)
-                                    <th class="px-1 font-mono text-xs font-normal text-gray-500" title="{{ $recommendation['short_title'] }}">R{{ $recommendation['code'] }}</th>
+                                @foreach($summary->recommendations() as $recommendation)
+                                    <th class="px-1 font-mono text-xs font-normal text-gray-500" title="{{ $recommendation->display_title }}">R{{ $recommendation->code ?: $recommendation->id }}</th>
                                 @endforeach
                                 <th class="px-1 text-left text-xs font-normal text-gray-500">Score mix</th>
                                 <th class="px-1 text-right text-xs font-normal text-gray-500">Quotations</th>
@@ -389,20 +391,20 @@
                         </thead>
                         <tbody>
                             @foreach($documents as $document)
-                                <tr wire:key="document-{{ $document['id'] }}">
-                                    <th class="max-w-xs truncate pr-3 text-right text-sm font-normal text-gray-700" title="{{ $document['title'] }}">
-                                        <a class="hover:text-primary-600" href="{{ PolicyDocumentResource::getUrl('review', ['record' => $document['id']]) }}">{{ $document['title'] }}</a>
+                                <tr wire:key="document-{{ $document->id }}">
+                                    <th class="max-w-xs truncate pr-3 text-right text-sm font-normal text-gray-700" title="{{ $document->display_title }}">
+                                        <a class="hover:text-primary-600" href="{{ PolicyDocumentResource::getUrl('review', ['record' => $document]) }}">{{ $document->display_title }}</a>
                                     </th>
-                                    <td class="px-1 text-center text-xs tabular-nums text-gray-500">{{ $document['year'] ?? '–' }}</td>
-                                    @foreach($recommendations as $recommendation)
-                                        @php($cell = $document['by_recommendation'][$recommendation['id']] ?? null)
+                                    <td class="px-1 text-center text-xs tabular-nums text-gray-500">{{ $document->year ?? '–' }}</td>
+                                    @foreach($summary->recommendations() as $recommendation)
+                                        @php($cell = $summary->profileOf($document, $recommendation))
                                         <td>
-                                            <x-dashboard.score-chip :score="$cell && $cell->scored() > 0 ? $cell->score() : null" class="h-7 w-10"
-                                                                    :title="$cell ? $cell->total().' quotations' : 'No evidence'"/>
+                                            <x-dashboard.score-chip :score="$cell->scored() > 0 ? $cell->score() : null" class="h-7 w-10"
+                                                                    :title="$cell->hasEvidence() ? $cell->total().' quotations' : 'No evidence'"/>
                                         </td>
                                     @endforeach
-                                    <td class="w-40 px-1"><x-dashboard.score-bar :profile="$document['profile']" height="h-3"/></td>
-                                    <td class="px-1 text-right text-xs tabular-nums text-gray-500">{{ $document['profile']->total() }}</td>
+                                    <td class="w-40 px-1"><x-dashboard.score-bar :profile="$summary->profileOf($document)" height="h-3"/></td>
+                                    <td class="px-1 text-right text-xs tabular-nums text-gray-500">{{ $summary->profileOf($document)->total() }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

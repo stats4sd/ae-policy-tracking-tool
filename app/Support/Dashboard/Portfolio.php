@@ -163,7 +163,7 @@ class Portfolio
                 return [$recommendation->id => [
                     'id' => $recommendation->id,
                     'label' => self::recommendationLabel($recommendation->id),
-                    'short_title' => $recommendation->short_title ?: $recommendation->name,
+                    'short_title' => $recommendation->display_title,
                     'assessments' => $rows->count(),
                     'with_evidence' => $profiles->count(),
                     'lowest' => $scores->min(),
@@ -185,7 +185,7 @@ class Portfolio
         return Recommendation::query()->orderBy('id')->get()
             ->mapWithKeys(fn (Recommendation $recommendation) => [$recommendation->id => [
                 'label' => self::recommendationLabel($recommendation->id),
-                'short_title' => $recommendation->short_title ?: $recommendation->name,
+                'short_title' => $recommendation->display_title,
             ]])
             ->all();
     }
@@ -212,7 +212,6 @@ class Portfolio
 
         return $assessments->map(function (Assessment $assessment) use ($quotations, $now) {
             $summary = AssessmentSummary::for($assessment);
-            $priorityActions = $summary->priorityActions();
             $ownQuotations = $quotations->get($assessment->id);
 
             $lastActivity = collect([
@@ -231,16 +230,21 @@ class Portfolio
                 'status' => $assessment->status,
                 'documents' => (int) $assessment->policy_documents_count,
                 'quotations' => (int) ($ownQuotations?->verified ?? 0),
-                'priority_actions' => $priorityActions->count(),
-                'priority_actions_with_evidence' => $priorityActions->filter(fn (array $action) => $action['profile']->hasEvidence())->count(),
+                'priority_actions' => $summary->priorityActions()->count(),
+                'priority_actions_with_evidence' => $summary->priorityActionsWithEvidence()->count(),
                 'recommendations' => $summary->recommendations()
-                    ->map(fn (array $recommendation) => [
-                        'id' => $recommendation['id'],
-                        'label' => self::recommendationLabel($recommendation['id']),
-                        'short_title' => $recommendation['short_title'],
-                        'score' => $recommendation['profile']->scored() > 0 ? $recommendation['profile']->score() : null,
-                        'profile' => $recommendation['profile'],
-                    ])
+                    ->toBase()
+                    ->map(function (Recommendation $recommendation) use ($summary) {
+                        $profile = $summary->profileOf($recommendation);
+
+                        return [
+                            'id' => $recommendation->id,
+                            'label' => self::recommendationLabel($recommendation->id),
+                            'short_title' => $recommendation->display_title,
+                            'score' => $profile->scored() > 0 ? $profile->score() : null,
+                            'profile' => $profile,
+                        ];
+                    })
                     ->all(),
                 'index' => $summary->index(),
                 'overall' => $summary->overall(),
