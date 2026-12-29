@@ -21,8 +21,7 @@ class TestSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
-        $role = Role::create(['name' => 'admin']);
-        $user->assignRole($role);
+        $user->assignRole(Role::findByName('admin'));
 
         $country = Country::create(['id' => 'UGA', 'name' => 'Uganda', 'iso2' => 'UG', 'un_code' => '800']);
         $country2 = Country::create(['id' => 'KEN', 'name' => 'Kenya', 'iso2' => 'KE', 'un_code' => '404']);
@@ -39,14 +38,6 @@ class TestSeeder extends Seeder
             'country_id' => $country2->id,
         ]);
 
-        // Question: when running command "php artisan migrate:fresh --seed",
-        // error occurred as below statement tries to insert record to teams table.
-        //
-        // I did below checking:
-        // 1. check staging database, it does not have "teams" table
-        // 2. Assessment model does not specify table name explicitly
-        // 3. Assessment model extends Teams model, which has getTable() function to return a string as getModelNameLower() . 's'
-        // 4. Suppose new records should be insered into "assessments" table, why it still looks for "teams" table?
         $assessment = Assessment::create([
             'jurisdiction_id' => $jurisdiction->id,
             'status' => 'In Progress',
@@ -62,8 +53,6 @@ class TestSeeder extends Seeder
             'title' => 'Test Assessment 2',
             'language_id' => 'fr',
         ]);
-
-        $this->call(StatementSeeder::class);
 
         $user->assessments()->sync([$assessment->id, $assessment2->id]);
 

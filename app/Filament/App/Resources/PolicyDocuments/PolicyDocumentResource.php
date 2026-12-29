@@ -75,7 +75,7 @@ class PolicyDocumentResource extends Resource
                             ->required(),
                     ]),
 
-                // file upload component to show files that can be deleted (files without any highlight)
+                // file upload component to show files that can be deleted (files without any extract)
                 Section::make('Document')
                     ->columnSpan(1)
                     ->schema([

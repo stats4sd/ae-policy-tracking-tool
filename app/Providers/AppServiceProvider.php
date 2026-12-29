@@ -45,13 +45,9 @@ class AppServiceProvider extends ServiceProvider
                 Login::class,
             ]);
 
-        // Render hooks for the entire App Panel:
-        FilamentView::registerRenderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.app.render-hook-components.topbar'));
-
         FilamentView::registerRenderHook(
             PanelsRenderHook::SCRIPTS_AFTER,
             fn (): string => Blade::render('@vite("resources/js/assessment-app.ts")'),
-            //            fn (): string => Blade::render('<script> console.log("Review Policy Document Page Loaded"); </script>'),
             scopes: [ReviewPolicyDocument::class],
         );
 

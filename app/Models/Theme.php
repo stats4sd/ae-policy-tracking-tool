@@ -11,12 +11,6 @@ class Theme extends Model
 {
     use HasFactory;
 
-    /** @return BelongsTo<Assessment, $this> */
-    public function assessment(): BelongsTo
-    {
-        return $this->belongsTo(Assessment::class);
-    }
-
     /** @return BelongsTo<PriorityAction, $this> */
     public function priorityAction(): BelongsTo
     {

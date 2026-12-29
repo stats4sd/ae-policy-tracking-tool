@@ -26,7 +26,6 @@ class Extract extends Model
 
     protected static function booted()
     {
-        // Always order extracts by start_offset within a policy document
         // An extract that ends on its own first page is a single-page extract: end_page_number stays null (spec 5.6).
         static::saving(function (self $extract) {
             if ($extract->end_page_number !== null && $extract->end_page_number === $extract->page_number) {
@@ -53,17 +52,6 @@ class Extract extends Model
         $query->where(fn (Builder $query) => $query
             ->where('extracts.verified', true)
             ->orWhere('extracts.automatic', false));
-    }
-
-    /**
-     * Extracts that cover page N: they start on it, end on it, or run across it.
-     *
-     * @param  Builder<static>  $query
-     */
-    public function scopeOverlappingPage(Builder $query, int $page): void
-    {
-        $query->where('extracts.page_number', '<=', $page)
-            ->whereRaw('COALESCE(extracts.end_page_number, extracts.page_number) >= ?', [$page]);
     }
 
     /**
@@ -103,12 +91,6 @@ class Extract extends Model
         return (bool) $this->policyDocument?->isAccessibleBy($user);
     }
 
-    /** The staged quotation this extract was built from, when it was imported. @return BelongsTo<ImportQuotation, $this> */
-    public function importQuotation(): BelongsTo
-    {
-        return $this->belongsTo(ImportQuotation::class);
-    }
-
     /** @return BelongsTo<PolicyDocument, $this> */
     public function policyDocument(): BelongsTo
     {
@@ -125,18 +107,6 @@ class Extract extends Model
         return $this->belongsToMany(PriorityAction::class)
             ->using(ExtractPriorityAction::class)
             ->withPivot('id', 'score_id');
-    }
-
-    /**
-     * Score for each priority action: [priority action id => score id or null].
-     *
-     * @return array<int, int|null>
-     */
-    public function priorityActionScores(): array
-    {
-        return $this->priorityActions
-            ->mapWithKeys(fn (PriorityAction $action) => [$action->id => $action->pivot->score_id])
-            ->all();
     }
 
     /**

@@ -3,7 +3,6 @@
 namespace App\Filament\App\Clusters\Setup\Resources\SearchTerms;
 
 use App\Filament\App\Clusters\Setup\Resources\SearchTerms\Pages\ListSearchTerms;
-use App\Filament\App\Clusters\Setup\Resources\SearchTerms\Schemas\SearchTermForm;
 use App\Filament\App\Clusters\Setup\Resources\SearchTerms\Tables\SearchTermsTable;
 use App\Filament\App\Clusters\Setup\SetupCluster;
 use App\Models\PriorityAction;
@@ -11,7 +10,6 @@ use App\Models\SearchTerm;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
-use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,11 +25,6 @@ class SearchTermResource extends Resource
     protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'phrase';
-
-    public static function form(Schema $schema): Schema
-    {
-        return SearchTermForm::configure($schema);
-    }
 
     // override the default query; we want search terms by Priority Action for the table display
     public static function getEloquentQuery(): Builder

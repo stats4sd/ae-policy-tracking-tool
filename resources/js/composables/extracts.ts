@@ -1,5 +1,4 @@
-import { scrollToSelection } from "@/composables/scrollHandler.ts";
-import { computed, onMounted, ref, type Ref, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, type Ref, watch } from "vue";
 
 import { getTextOffset } from "@/composables/domTextOffset.ts";
 import { buildCharMap, plainToRawOffset } from "@/composables/markdownMap.ts";
@@ -62,7 +61,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         extractPriorityActions.value.map((link) => ({ ...link }));
 
     const showModal = ref<boolean>(false);
-    const showExtractsSidebar = ref<boolean>(false);
 
 
     /*********** READ EXTRACTS FROM DATABASE ***********/
@@ -203,13 +201,10 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         if (!sel) return;
         parts.forEach((el) => el.classList.add("extract-current"));
 
-        if (!scrollToSelection(sel)) {
-            // fallback: scroll the element into view normally
-            sel.scrollIntoView({
-                behavior: "smooth",
-                block: "center",
-            });
-        }
+        sel.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+        });
     };
 
     // Fill the form from the saved extract. The form must start from what is saved every time it
@@ -309,7 +304,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         currentExtract,
         currentExtractId,
         showModal,
-        showExtractsSidebar,
         extractPriorityActions,
         extractPriorityActionIds,
         confirmExtract,

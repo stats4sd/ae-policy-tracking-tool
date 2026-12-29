@@ -52,7 +52,7 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
             ->map(fn (Extract $extract) => [
                 'priority_action' => $priorityAction,
                 // the score belongs to this extract and this priority action
-                'type' => $this->scores->get($extract->pivot->score_id),
+                'score' => $this->scores->get($extract->pivot->score_id),
                 'policyDocument' => $extract->policyDocument,
                 'page_number' => $extract->page_range,
                 'extract' => $extract->formatted_extract,
@@ -65,7 +65,7 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
     {
         return [
             'Priority Action',
-            'Type',
+            'Score',
             'Policy Document',
             'Page',
             'Extract',
@@ -81,7 +81,7 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
 
         return [
             $row['priority_action']->code_and_short_name,
-            $row['type']?->name,
+            $row['score']?->name,
             $row['policyDocument']->short_title,
             $row['page_number'],
             $row['extract'],
@@ -108,7 +108,7 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
     {
         return [
             'A' => 25,  // Priority Action
-            'B' => 30,  // Type
+            'B' => 30,  // Score
             'C' => 30,  // Policy Document
             'D' => 10,  // Page
             'E' => 70,  // Extract

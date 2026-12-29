@@ -57,11 +57,6 @@ class UserResource extends \Stats4sd\FilamentTeamManagement\Filament\Admin\Resou
                     ->searchable(),
                 TextColumn::make('email')
                     ->searchable(),
-                TextColumn::make('programs.name')
-                    ->searchable()
-                    ->badge()
-                    ->color('success')
-                    ->visible(config('filament-team-management.use_programs')),
                 TextColumn::make('assessments.title')
                     ->searchable()
                     ->badge()

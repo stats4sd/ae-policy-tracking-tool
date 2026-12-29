@@ -5,23 +5,13 @@
         >
             <div class="flex justify-between w-full">
                 <h5 class="text-lg font-semibold">Extracts</h5>
-                <div class="badge badge-info">
+                <div>
                     {{ extracts.length }} entries found
                 </div>
             </div>
-            <!--            <a-->
-            <!--                href="#"-->
-            <!--                @click="showExtractsSidebar = !showExtractsSidebar"-->
-            <!--                class="text-sm hover:underline cursor-pointer"-->
-            <!--            >-->
-            <!--                {{ showExtractsSidebar ? "Hide" : "Show" }}-->
-            <!--            </a>-->
         </div>
 
-        <div
-            class="flex flex-col bg-white justify-start items-center"
-            :class="showExtractsSidebar ? '' : 'hidden'"
-        >
+        <div class="flex flex-col bg-white justify-start items-center">
             <div
                 v-for="extract in localExtracts"
                 :key="extract.id ?? extract.page_number + '-' + extract.start_offset + '-' + (extract.end_page_number ?? extract.page_number) + '-' + extract.end_offset"
@@ -134,8 +124,6 @@ const emit = defineEmits<{
 }>();
 
 const currentExtractId = defineModel("currentExtractId");
-
-const showExtractsSidebar = ref(true);
 
 const localExtracts = ref([...props.extracts]);
 

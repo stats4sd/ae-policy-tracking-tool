@@ -74,6 +74,30 @@ describe('PolicyDocumentExport', function () {
         expect($export->collection())->toHaveCount(2);
     });
 
+    it('counts each statement that uses the document once, however many of its extracts the statement uses', function () {
+        $assessment = Assessment::factory()->create();
+        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id]);
+        $document = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
+        $otherDocument = PolicyDocument::factory()->create(['assessment_id' => $assessment->id]);
+
+        $extracts = Extract::factory()->count(2)->create(['policy_document_id' => $document->id]);
+        $otherExtract = Extract::factory()->create(['policy_document_id' => $otherDocument->id]);
+
+        $statements = Statement::factory()->count(3)->create([
+            'assessment_id' => $assessment->id,
+            'priority_action_id' => $priorityAction->id,
+        ]);
+        $statements[0]->extracts()->attach($extracts->pluck('id'));
+        $statements[1]->extracts()->attach($extracts[0]->id);
+        $statements[2]->extracts()->attach($otherExtract->id);
+
+        $export = new PolicyDocumentExport($assessment);
+        $headings = $export->headings();
+
+        expect(array_combine($headings, $export->map($document))['# Statements'])->toBe(2)
+            ->and(array_combine($headings, $export->map($otherDocument))['# Statements'])->toBe(1);
+    });
+
 });
 
 describe('StatementExport', function () {

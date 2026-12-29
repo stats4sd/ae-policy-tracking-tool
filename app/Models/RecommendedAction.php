@@ -38,12 +38,6 @@ class RecommendedAction extends Model
         $query->orderBy('sort_order')->orderBy('id');
     }
 
-    /** @return BelongsTo<Assessment, $this> */
-    public function assessment(): BelongsTo
-    {
-        return $this->belongsTo(Assessment::class);
-    }
-
     /** @return BelongsTo<PriorityAction, $this> */
     public function priorityAction(): BelongsTo
     {

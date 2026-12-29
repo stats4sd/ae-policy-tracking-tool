@@ -9,10 +9,10 @@ use App\Models\ImportCode;
 use App\Models\ImportDocument;
 use App\Models\User;
 use Database\Seeders\DefaultPriorityActionsTableSeeder;
-use Database\Seeders\DefaultSearchTermsSeeder;
 use Database\Seeders\DocumentTypesTableSeeder;
 use Database\Seeders\RecommendationsTableSeeder;
 use Database\Seeders\ScoresTableSeeder;
+use Illuminate\Support\Facades\Artisan;
 
 /** Reference data and staging rows for the mapping tests. */
 final class MappingFixtures
@@ -20,9 +20,11 @@ final class MappingFixtures
     /** The five recommendations, the 22 default priority actions with their keywords, the scoring scale and the document types. Run before creating assessments: they copy the default list when created. */
     public static function seedReferenceData(): void
     {
-        foreach ([RecommendationsTableSeeder::class, DefaultPriorityActionsTableSeeder::class, DefaultSearchTermsSeeder::class, ScoresTableSeeder::class, DocumentTypesTableSeeder::class] as $seeder) {
+        foreach ([RecommendationsTableSeeder::class, DefaultPriorityActionsTableSeeder::class, ScoresTableSeeder::class, DocumentTypesTableSeeder::class] as $seeder) {
             (new $seeder)->run();
         }
+
+        Artisan::call('app:import-default-search-terms');
     }
 
     /** An import that is waiting for its mapping, on a new assessment (which has the default priority actions). */

@@ -30,3 +30,4 @@ boost.json
 TODO.md
 /.claude/settings.local.json
 /documents
+.DS_Store

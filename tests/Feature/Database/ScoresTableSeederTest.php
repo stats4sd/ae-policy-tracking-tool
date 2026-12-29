@@ -31,7 +31,7 @@ it('replaces old scores and clears them from extracts', function () {
     $this->seed(ScoresTableSeeder::class);
 
     expect(Score::where('name', 'Old scheme')->exists())->toBeFalse()
-        ->and($extract->fresh()->priorityActionScores())->toEqual([$action->id => null])
+        ->and($extract->fresh()->priorityActions->pluck('pivot.score_id', 'id')->all())->toEqual([$action->id => null])
         ->and($extract->fresh()->priorityActions)->toHaveCount(1);
 });
 

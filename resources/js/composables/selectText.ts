@@ -1,13 +1,8 @@
 import {
     onMounted,
     ref,
-    useTemplateRef,
     type Ref
 } from "vue";
-
-import {
-    findOffsetAncestor
-} from "@/composables/findOffsetAncestor.ts";
 
 export function useTextSelection(contentContainer: Ref<HTMLElement | null>) {
 
@@ -15,15 +10,11 @@ export function useTextSelection(contentContainer: Ref<HTMLElement | null>) {
 
 
     onMounted((): void => {
-        console.log('boo');
         contentContainer.value.addEventListener("mouseup", handleTextSelection);
     });
 
     const handleTextSelection = (): void => {
         const selection = window.getSelection();
-
-
-        console.log('selection', selection);
 
         if (!selection) return;
 
@@ -33,15 +24,8 @@ export function useTextSelection(contentContainer: Ref<HTMLElement | null>) {
         }
 
 
-        const selectedText = selection.toString();
-
-        console.log(selectedText);
-        if (selectedText) {
+        if (selection.toString()) {
             currentSelection.value = selection.getRangeAt(0);
-            if (!currentSelection.value.collapsed) {
-                // find base offset from nearest ancestor
-                const offset = findOffsetAncestor(currentSelection.value.startContainer);
-            }
         }
     };
 

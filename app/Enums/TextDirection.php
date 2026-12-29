@@ -5,6 +5,11 @@ namespace App\Enums;
 use Filament\Support\Contracts\HasDescription;
 use Filament\Support\Contracts\HasLabel;
 
+/**
+ * The direction a policy document's text is read in. Built ahead of support for right-to-left languages: the column
+ * and cast exist on policy documents, but no form sets it and the document viewer does not use it. Not tested with
+ * right-to-left documents.
+ */
 enum TextDirection: string implements HasDescription, HasLabel
 {
     // define string values

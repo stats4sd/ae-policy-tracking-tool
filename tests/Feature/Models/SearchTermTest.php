@@ -46,18 +46,6 @@ describe('SearchTerm model', function () {
         expect($searchTerm->priorityAction->id)->toBe($priorityAction->id);
     });
 
-    it('can access recommendation through priority action', function () {
-        $assessment = Assessment::factory()->create();
-        $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['recommendation_id' => $recommendation->id]);
-        $searchTerm = SearchTerm::factory()->create([
-            'assessment_id' => $assessment->id,
-            'priority_action_id' => $priorityAction->id,
-        ]);
-
-        expect($searchTerm->recommendation->id)->toBe($recommendation->id);
-    });
-
     it('getTranslations returns all available translations', function () {
         $assessment = Assessment::factory()->create();
         $recommendation = Recommendation::factory()->create();

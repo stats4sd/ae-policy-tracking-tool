@@ -116,12 +116,6 @@ class Assessment extends Team implements HasName
         return $this->hasMany(RecommendedAction::class)->ordered();
     }
 
-    /** @return HasMany<Import, $this> */
-    public function imports(): HasMany
-    {
-        return $this->hasMany(Import::class);
-    }
-
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withPivot('is_admin');

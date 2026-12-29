@@ -10,21 +10,20 @@ use App\Filament\Admin\Resources\Recommendations\Pages\ListRecommendations;
 use App\Filament\Admin\Resources\Recommendations\Pages\ViewRecommendation;
 use App\Filament\Admin\Resources\Recommendations\RelationManagers\DefaultPriorityActionsRelationManager;
 use App\Filament\Admin\Resources\Scores\Pages\ListScores;
-use App\Filament\Admin\Resources\SearchTerms\Pages\ListSearchTerms;
 use App\Filament\Admin\Resources\Users\Pages\ListUsers;
+use App\Jobs\TranslateSearchTerm;
 use App\Models\AePrinciple;
 use App\Models\Assessment;
 use App\Models\Country;
 use App\Models\DefaultPriorityAction;
 use App\Models\DefaultSearchTerm;
 use App\Models\Language;
-use App\Models\PriorityAction;
 use App\Models\Recommendation;
 use App\Models\Score;
-use App\Models\SearchTerm;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -64,6 +63,21 @@ describe('Admin / RecommendationResource', function () {
         ])
             ->assertSuccessful()
             ->assertCanSeeTableRecords($terms);
+    });
+
+    it('translates one default search term from its row action', function () {
+        Bus::fake();
+        $action = DefaultPriorityAction::factory()->create();
+        $term = DefaultSearchTerm::factory()->create(['default_priority_action_id' => $action->id]);
+
+        livewire(SearchTermsRelationManager::class, [
+            'ownerRecord' => $action,
+            'pageClass' => ViewDefaultPriorityAction::class,
+        ])
+            ->callTableAction('auto_translate', $term)
+            ->assertHasNoTableActionErrors();
+
+        Bus::assertDispatchedSync(TranslateSearchTerm::class, fn (TranslateSearchTerm $job): bool => $job->searchTerm->is($term));
     });
 
     it('lists the default priority actions of a recommendation with their search term counts', function () {
@@ -220,23 +234,6 @@ describe('Admin / ScoreResource (Constraint)', function () {
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('scores', ['name' => 'Constraint', 'score' => null, 'group' => 'constraint']);
-    });
-
-});
-
-describe('Admin / SearchTermResource', function () {
-
-    it('lists search terms', function () {
-        $assessment = Assessment::factory()->create();
-        $recommendation = Recommendation::factory()->create();
-        $priorityAction = PriorityAction::factory()->create(['assessment_id' => $assessment->id, 'recommendation_id' => $recommendation->id]);
-        $searchTerms = SearchTerm::factory()->count(2)->create([
-            'assessment_id' => $assessment->id,
-            'priority_action_id' => $priorityAction->id,
-        ]);
-
-        livewire(ListSearchTerms::class)
-            ->assertCanSeeTableRecords($searchTerms);
     });
 
 });

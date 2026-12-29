@@ -4,7 +4,6 @@
                 :active="$id === $activeTab"
                 :title='"{$id}. {$tab}"'
                 :id="$id"
-                wire:click="$set('activeTab', {{ $id }})"
             />
     @endforeach
 </div>

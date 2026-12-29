@@ -3,8 +3,7 @@
 use App\Http\Controllers\ExtractController;
 use App\Http\Controllers\ImportUploadController;
 use App\Http\Controllers\PolicyDocumentController;
-use App\Http\Controllers\RecommendationController;
-use App\Http\Controllers\TypeController;
+use App\Http\Controllers\ScoreController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -28,10 +27,6 @@ Route::group(
             'store', 'update', 'destroy',
         ]);
 
-        Route::apiResource('recommendations', RecommendationController::class)->only([
-            'index', 'show',
-        ]);
-
         Route::prefix('import-uploads')->name('import-uploads.')->group(function () {
             Route::post('/', [ImportUploadController::class, 'begin'])->name('begin');
             Route::put('{upload}/chunks/{index}', [ImportUploadController::class, 'chunk'])->whereNumber('index')->name('chunk');
@@ -39,7 +34,7 @@ Route::group(
             Route::delete('{upload}', [ImportUploadController::class, 'abort'])->name('abort');
         });
 
-        Route::apiResource('types', TypeController::class)->only([
+        Route::apiResource('scores', ScoreController::class)->only([
             'index',
         ]);
 

@@ -36,7 +36,7 @@ class PolicyDocumentExport implements FromCollection, ShouldAutoSize, WithHeadin
             $row->documentType?->name,
             $row->comments,
             $row->extracts()->count(),
-            $row->statements()->count(),
+            $row->statements()->distinct()->count('statements.id'),
         ];
     }
 

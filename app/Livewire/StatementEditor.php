@@ -3,7 +3,6 @@
 namespace App\Livewire;
 
 use App\Models\PriorityAction;
-use App\Models\Score;
 use App\Models\Statement;
 use DaveMills\FilamentTableInASchema\TableInSchema;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -36,18 +35,6 @@ class StatementEditor extends Component implements HasActions, HasForms, HasTabl
     public Collection $statements;
 
     public PriorityAction $priorityAction;
-
-    public bool $first;
-
-    // # Editing Stuff
-    public ?array $data = [];
-
-    public bool $editing = false;
-
-    public function mount(): void
-    {
-        // $this->form->fill($this->priorityAction->toArray());
-    }
 
     public function render()
     {
@@ -103,7 +90,7 @@ class StatementEditor extends Component implements HasActions, HasForms, HasTabl
 
                                     ),
                             ])->columns(1),
-                        TextArea::make('name')
+                        Textarea::make('name')
                             ->label('Enter the statement'),
                         Select::make('theme_id')
                             ->label('Theme')
@@ -119,38 +106,5 @@ class StatementEditor extends Component implements HasActions, HasForms, HasTabl
     public function refreshData()
     {
         $this->resetTable();
-    }
-
-    public function update(): void
-    {
-        // add type_id to the data before saving
-        // using saveRelationships() only works if all the required fields are in the form. We cannot do this here because we want the "simple" visuals of only having a single input in the repeater. So we have to manually add the type_id to the data before saving.
-        $statements = collect($this->data['statements'])->map(function ($statement) {
-
-            // if the statement doesn't already exist; add the type_id and create the entry
-            if (! isset($statement['id'])) {
-                $statement['assessment_id'] = Filament::getTenant()->id;
-
-                $this->priorityAction->statements()->create($statement);
-
-                // remove the statement from the relationship list.
-                return null;
-            }
-
-            return $statement;
-        })
-            ->filter(fn ($statement) => $statement !== null)
-            ->toArray();
-
-        $this->data['statements'] = $statements;
-
-        $this->form->saveRelationships();
-
-        // somehow the statements are saved just by me getting state.
-
-        $this->editing = false;
-        $this->priorityAction->refresh();
-        $this->form->fill($this->priorityAction->toArray());
-
     }
 }

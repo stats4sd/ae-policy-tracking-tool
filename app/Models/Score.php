@@ -7,7 +7,6 @@ use App\Support\Dashboard\ScoreProfile;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Score extends Model
 {
@@ -63,15 +62,5 @@ class Score extends Model
             ->sortBy(fn (self $score) => $score->scalePlace())
             ->mapWithKeys(fn (self $score) => [$score->scalePlace() => $score->name])
             ->all();
-    }
-
-    /**
-     * The extract and priority action links that carry this score.
-     *
-     * @return HasMany<ExtractPriorityAction, $this>
-     */
-    public function extractPriorityActions(): HasMany
-    {
-        return $this->hasMany(ExtractPriorityAction::class);
     }
 }

@@ -6,26 +6,19 @@
         "build": "vite build"
     },
     "devDependencies": {
-        "@tailwindcss/forms": "^0.5.7",
-        "@tailwindcss/typography": "^0.5.13",
         "@tailwindcss/vite": "^4.1.17",
         "@vitejs/plugin-vue": "^6.0.1",
         "@vue/tsconfig": "^0.8.1",
         "axios": "^1.15.0",
-        "laravel-echo": "^2.3.4",
         "laravel-vite-plugin": "^2.0.1",
-        "pusher-js": "^8.5.0",
         "tailwindcss": "^4.1.17",
         "typescript": "^5.9.3",
-        "vite": "^7.3.2",
-        "vue-tsc": "^3.1.2"
+        "vite": "^7.3.2"
     },
     "dependencies": {
         "@formkit/vue": "^1.6.9",
-        "@sentry/vue": "^7.40.0",
         "marked": "^17.0.4",
         "vue": "^3.5.22",
-        "vue-icons-plus": "^0.1.8",
-        "vue-select": "^4.0.0-beta.6"
+        "vue-icons-plus": "^0.1.8"
     }
 }

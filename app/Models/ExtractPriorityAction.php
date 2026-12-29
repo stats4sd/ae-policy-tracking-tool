@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 /**
@@ -14,10 +13,4 @@ class ExtractPriorityAction extends Pivot
     protected $table = 'extract_priority_action';
 
     public $incrementing = true;
-
-    /** @return BelongsTo<Score, $this> */
-    public function score(): BelongsTo
-    {
-        return $this->belongsTo(Score::class);
-    }
 }

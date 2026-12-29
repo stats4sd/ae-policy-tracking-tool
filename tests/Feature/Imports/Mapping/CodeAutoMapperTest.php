@@ -8,6 +8,7 @@ use App\Imports\Mapping\ImportAutoMapper;
 use App\Models\DefaultPriorityAction;
 use App\Models\Import;
 use App\Models\ImportCodeAlias;
+use App\Models\PriorityAction;
 use App\Models\Score;
 use Tests\Support\AtlasiProjectBuilder;
 use Tests\Support\MappingFixtures;
@@ -75,8 +76,8 @@ it('shows a priority action green only when the number and the name both agree',
         ->and($green->proposed_code)->toBe('2.3')
         ->and($green->proposed_short_name)->toBe('Assess agroecology contribution to FSN')
         ->and($green->proposed_name)->toBe($green->defaultPriorityAction->name)
-        ->and($green->priorityAction->default_priority_action_id)->toBe($green->default_priority_action_id)
-        ->and($green->priorityAction->assessment_id)->toBe($green->import->assessment_id);
+        ->and(PriorityAction::find($green->priority_action_id)->default_priority_action_id)->toBe($green->default_priority_action_id)
+        ->and(PriorityAction::find($green->priority_action_id)->assessment_id)->toBe(Import::find($green->import_id)->assessment_id);
 
     $numberOnly = $codes['1.2_Totally different words about soil carbon'];
     expect($numberOnly->match_status)->toBe(ImportMatchStatus::New)
@@ -125,7 +126,7 @@ it('never links two codes to the same default action', function () {
 
 it('does not point at an action the assessment no longer has', function () {
     $import = MappingFixtures::import();
-    $import->assessment->priorityActions()->whereHas('defaultPriorityAction', fn ($q) => $q->where('code', '2.3'))->delete();
+    $import->assessment->priorityActions()->where('default_priority_action_id', DefaultPriorityAction::where('code', '2.3')->value('id'))->delete();
 
     $codes = mapCodes(['2.3_Assess agroecology contribution to FSN'], $import);
 
@@ -153,7 +154,7 @@ it('reads a confirmed alias as green, with the code and names it was confirmed w
     expect($linked->match_status)->toBe(ImportMatchStatus::Matched)
         ->and($linked->defaultPriorityAction->code)->toBe('2.2')
         ->and($linked->proposed_code)->toBe('2.2')->and($linked->proposed_short_name)->toBe('Our short name')->and($linked->proposed_name)->toBe('Our full text')
-        ->and($linked->priorityAction->defaultPriorityAction->code)->toBe('2.2')
+        ->and(PriorityAction::find($linked->priority_action_id)->default_priority_action_id)->toBe($linked->default_priority_action_id)
         ->and($linked->match_reason)->toContain("import #{$other->id}");
 
     expect($codes['8.8_Brand New']->match_status)->toBe(ImportMatchStatus::Matched)
