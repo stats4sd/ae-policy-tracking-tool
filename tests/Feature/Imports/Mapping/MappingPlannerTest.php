@@ -159,7 +159,7 @@ it('removes unused actions, keeps the ones chosen, and keeps those in use', func
     $mapped = $assessment->priorityActions()->where('code', '1.1')->first();
     $kept = $assessment->priorityActions()->where('code', '1.2')->first();
     $inUse = $assessment->priorityActions()->where('code', '1.3')->first();
-    Extract::factory()->create()->syncPriorityActions([$inUse->id], []);
+    Extract::factory()->create()->syncPriorityActions([['priority_action_id' => $inUse->id]]);
     actionCode($import, 'Mapped', '1.1', ['priority_action_id' => $mapped->id]);
     $import->update(['kept_priority_action_ids' => [$kept->id]]);
 
@@ -175,7 +175,7 @@ it('removes unused actions, keeps the ones chosen, and keeps those in use', func
 it('blocks a code that would collide with an action that stays', function () {
     $import = MappingFixtures::import();
     $inUse = $import->assessment->priorityActions()->where('code', '1.3')->first();
-    Extract::factory()->create()->syncPriorityActions([$inUse->id], []);
+    Extract::factory()->create()->syncPriorityActions([['priority_action_id' => $inUse->id]]);
     actionCode($import, 'Wants 1.3', '1.3', ['priority_action_id' => $import->assessment->priorityActions()->where('code', '1.1')->value('id')]);
     actionCode($import, 'Wants 1.4', '1.4');
     $import->update(['kept_priority_action_ids' => [$import->assessment->priorityActions()->where('code', '1.4')->value('id')]]);

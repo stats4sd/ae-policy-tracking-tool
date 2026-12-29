@@ -16,11 +16,11 @@ Issues found but not fixed yet. Add new ones at the top. Move an entry to "Resol
 
 2026-12-14, in branch `fix-current-issues`:
 
-- **Extracts without a page number crashed the Review Extracts page and two exports.** `Extract::endPage()` is now nullable and `pageRange()` returns an empty string for them.
+- **Extracts without a page number crashed the Review Extracts page and two exports.** The `end_page` attribute of `Extract` is now nullable and `page_range` is an empty string for them.
 - **The viewer extracts API failed for documents without a language.** A document now uses its own language, else the assessment's, else English (`PolicyDocument::searchLanguage()`).
 - **The "Finalized At" column of the assessment summary export was always empty.** The export read `finalized_at`; the column is `finalised_at`.
 - **Auto search used the wrong fallback language.** It passed a language code to a boolean parameter. It now looks for the term in the document language, then the assessment language, then English (`PolicyDocument::searchTermText()`).
-- **Old search terms were saved as plain text and showed as empty fields in the Edit form.** A migration (`2026_12_14_100000_...`) wraps each as `{"<assessment language>": "<text>"}` and changes upper case language codes ("EN") to lower case on assessments and documents. It can be run again safely. It is not reversible.
+- **Old search terms were saved as plain text and showed as empty fields in the Edit form.** Not converted: old data is not carried over, so the database is rebuilt with `php artisan migrate:fresh --seed`.
 - **`StatementExport` had 7 headings and 6 values**, which shifted every column. The heading "Type of Statement" is removed: statements have no type. A test now checks headings against values on every sheet of every export.
 - **`PolicyDocumentTest` failed now and then.** The page factory picked random page numbers that could repeat within one document. It now picks unique ones.
 - **The Assessment factory failed on MySQL** (no `title`). Fixed. All factories were checked on a strict MySQL connection.

@@ -54,7 +54,7 @@ class ExtractByRecommendationSheet implements FromCollection, WithColumnWidths, 
                 // the score belongs to this extract and this priority action
                 'type' => $this->scores->get($extract->pivot->score_id),
                 'policyDocument' => $extract->policyDocument,
-                'page_number' => $extract->pageRange(),
+                'page_number' => $extract->page_range,
                 'extract' => $extract->formatted_extract,
                 'automatic' => $extract->automatic,
                 'theme' => $extract->theme,
