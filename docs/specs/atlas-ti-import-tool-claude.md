@@ -2,7 +2,7 @@
 
 *   **Status:** draft for discussion, 2026-11-27. Revised 2026-11-30: priority actions become a per-assessment list, and the team's answers to the open questions are applied (summary in section 13). Revised 2026-12-03: the extract model decision (cross-page extracts through a nullable `end_page_number`, offsets stay per page) and a source-independent design (a core plus one source adapter per tool, Atlas.ti first) are applied. See sections 4.1, 5.6, 7, 9 and 14.
 *   **Branch:** `importer`
-*   **Delivery status:** section 14 (checked against the code on 2026-12-15). Steps 1 to 4 are built, and the backend of step 5 (auto-mapping and confirmation as services and the `import:map` command). The mapping screen, build, review and upload are not started.
+*   **Delivery status:** section 14 (checked against the code on 2026-12-15). Steps 1 to 4 are built, and step 5 (auto-mapping and confirmation as services, the `import:map` command, and the mapping screen under Imports in the App panel). Build, review and upload are not started.
 *   **Reference project:** `documents/Kenya_Policy Analysis_V3 (Beatrice Adoyo (2) 2026-10-05).atlasti` (ATLAS.ti for Windows 26.1.2, file format 26.0.102)
 *   **Scoring references:** `docs/CFS Policy Tracking Scoring System.md` (the agreed scoring system, including aggregation), which draws on `documents/Scoring System Doc 1.docx` and `documents/Scoring System Doc 2.docx`
 
@@ -765,7 +765,7 @@ Using the Kenya project as the fixture:
 | 2. Per-assessment priority actions | Built | Search term editing stays open to all members, by decision. |
 | 3. Cross-page extracts | Built | Overlap decision (5.6). No automated viewer test: the project has no JavaScript test runner. |
 | 4. Other prerequisites | Built | Run the scores and document types seeders on each environment. Confirm the document type list. |
-| 5. Mapping screen | Backend built, screen not started | The screen, an alias page in the admin panel, and the name-matching thresholds need a look on the second project. |
+| 5. Mapping screen | Built 2026-12-15 | An "Imports" page next to Policy Documents (assessment admins and platform admins only) lists the assessment's imports. The import page shows the summary, the problems and notices from `MappingPlanner`, and three tables: codes (confirm an amber row, edit any row, merge), documents (include, type, bulk type) and the assessment's priority actions (keep or release the ones no code uses). Header actions: "Propose again" and "Confirm mapping". Not built: an alias page in the admin panel, editing a document's short title, year and language. The name-matching thresholds still need a look on the second project. |
 | 6. Build | Not started | Dave's review of the anchoring and highlighting approach, which may change it (see `atlas-ti-import-tool-dave-notes.md`). Overlap decision. |
 | 7. Review queue | Not started | |
 | 8. Browser upload | Not started | |

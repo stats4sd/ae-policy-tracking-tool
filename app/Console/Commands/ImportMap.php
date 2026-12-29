@@ -103,7 +103,7 @@ class ImportMap extends Command
         $this->line('Why (amber and red rows):');
         foreach ($d['codes'] as $c) {
             if (in_array($c['status'], ['suggested', 'new', 'unmapped'], true)) {
-                $this->line("  - {$c['name']}: {$c['reason']}");
+                $this->line("  - {$c['name']}: ".($c['reason'] ?: 'Not proposed yet'));
             }
         }
 

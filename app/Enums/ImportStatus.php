@@ -2,8 +2,11 @@
 
 namespace App\Enums;
 
+use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasLabel;
+
 /** Where a source import is in its life (spec 6). */
-enum ImportStatus: string
+enum ImportStatus: string implements HasColor, HasLabel
 {
     case Uploaded = 'uploaded';
     case Parsing = 'parsing';
@@ -24,5 +27,30 @@ enum ImportStatus: string
     public static function activeValues(): array
     {
         return array_map(fn (self $s) => $s->value, array_filter(self::cases(), fn (self $s) => $s->isActive()));
+    }
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Uploaded => 'Uploaded',
+            self::Parsing => 'Reading the file',
+            self::AwaitingMapping => 'Waiting for the mapping',
+            self::Building => 'Building',
+            self::AwaitingReview => 'Waiting for review',
+            self::Completed => 'Completed',
+            self::Failed => 'Failed',
+            self::RolledBack => 'Rolled back',
+        };
+    }
+
+    public function getColor(): string
+    {
+        return match ($this) {
+            self::AwaitingMapping, self::AwaitingReview => 'warning',
+            self::Completed => 'success',
+            self::Failed => 'danger',
+            self::RolledBack => 'gray',
+            default => 'info',
+        };
     }
 }
