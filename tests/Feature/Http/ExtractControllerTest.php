@@ -25,7 +25,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some important text extracted from the policy.',
                 'start_offset' => 0,
                 'end_offset' => 50,
-                'color' => 'yellow',
             ])
             ->assertCreated()
             ->assertJsonFragment([
@@ -48,7 +47,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Text from the end of page 9 and the start of page 10.',
                 'start_offset' => 1900,
                 'end_offset' => 40,
-                'color' => 'yellow',
             ])
             ->assertCreated()
             ->assertJsonFragment(['page_number' => 9, 'end_page_number' => 10]);
@@ -70,7 +68,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Text',
                 'start_offset' => 0,
                 'end_offset' => 4,
-                'color' => 'yellow',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('end_page_number');
@@ -97,7 +94,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Policy extract text',
                 'start_offset' => 0,
                 'end_offset' => 20,
-                'color' => 'blue',
                 'priority_actions' => [$priorityAction->id],
             ])
             ->assertCreated();
@@ -116,7 +112,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['policy_document_id']);
@@ -130,7 +125,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['policy_document_id']);
@@ -143,7 +137,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['page_number']);
@@ -157,7 +150,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['page_number']);
@@ -170,7 +162,6 @@ describe('POST /extracts', function () {
                 'page_number' => 1,
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['extract']);
@@ -183,7 +174,6 @@ describe('POST /extracts', function () {
                 'page_number' => 1,
                 'extract' => 'Some text',
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['start_offset']);
@@ -196,23 +186,9 @@ describe('POST /extracts', function () {
                 'page_number' => 1,
                 'extract' => 'Some text',
                 'start_offset' => 0,
-                'color' => 'blue',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['end_offset']);
-    });
-
-    it('returns 422 when color is missing', function () {
-        $this->actingAs($this->user)
-            ->postJson('/extracts', [
-                'policy_document_id' => $this->document->id,
-                'page_number' => 1,
-                'extract' => 'Some text',
-                'start_offset' => 0,
-                'end_offset' => 10,
-            ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['color']);
     });
 
     it('accepts a null score_id', function () {
@@ -223,7 +199,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
                 'score_id' => null,
             ])
             ->assertCreated();
@@ -237,7 +212,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
                 'score_id' => 99999,
             ])
             ->assertUnprocessable()
@@ -375,7 +349,6 @@ describe('authorization', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
             ])
             ->assertForbidden();
 
@@ -439,6 +412,24 @@ describe('PUT /extracts/{extract} without priority_actions', function () {
 });
 
 describe('extract JSON', function () {
+    it('changes the verified colour when an extract is verified, and keeps it on reload', function () {
+        $extract = Extract::factory()->automatic()->create(['policy_document_id' => $this->document->id]);
+        $extractsUrl = "/policy-documents/{$this->document->id}/extracts";
+
+        $this->actingAs($this->user)
+            ->getJson($extractsUrl)
+            ->assertOk()
+            ->assertJsonPath('0.verified_colour', 'lightblue');
+
+        $this->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk()
+            ->assertJsonPath('verified_colour', 'yellow');
+
+        $this->getJson($extractsUrl)
+            ->assertOk()
+            ->assertJsonPath('0.verified_colour', 'yellow');
+    });
+
     it('includes the score group when creating and updating an extract', function () {
         $score = Score::factory()->create(['group' => ScoreGroup::GoingBeyond]);
 
@@ -449,7 +440,6 @@ describe('extract JSON', function () {
                 'extract' => 'Text',
                 'start_offset' => 0,
                 'end_offset' => 4,
-                'color' => 'yellow',
                 'score_id' => $score->id,
             ])
             ->assertCreated()
