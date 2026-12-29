@@ -120,6 +120,36 @@ class PolicyDocument extends Model implements HasMedia
         );
     }
 
+    /**
+     * The language to read search terms in: the document's own language, else the assessment's, else English.
+     * Lower case, because translations are stored under lower case keys ("en", "fr"). Old documents have no language.
+     */
+    public function searchLanguage(): string
+    {
+        return strtolower($this->language_id ?: $this->assessment?->language_id ?: 'en');
+    }
+
+    /**
+     * The text of a search term for this document: in the document's language, else the assessment's, else English.
+     * Empty when the term has no translation in any of them.
+     */
+    public function searchTermText(SearchTerm $term): string
+    {
+        foreach (array_unique([$this->searchLanguage(), strtolower((string) $this->assessment?->language_id), 'en']) as $language) {
+            if ($language === '') {
+                continue;
+            }
+
+            $text = $term->getTranslation('phrase', $language, useFallbackLocale: false);
+
+            if (filled($text)) {
+                return $text;
+            }
+        }
+
+        return '';
+    }
+
     // by default, the policy document is in the default language of the assessment, but this can be overridden, for example if most documents are in French and only a few in English.
     /** @return BelongsTo<Language, $this> */
     public function language(): BelongsTo
