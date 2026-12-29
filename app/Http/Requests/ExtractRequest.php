@@ -37,7 +37,6 @@ class ExtractRequest extends FormRequest
             'extract' => 'required|string',
             'start_offset' => 'required|integer',
             'end_offset' => 'required|integer',
-            'color' => 'required|string',
             ...self::priorityActionRules(),
             'verified' => 'boolean',
         ];

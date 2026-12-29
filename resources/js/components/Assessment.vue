@@ -562,7 +562,7 @@ const renderPageContent = (page: DocumentPage): string => {
         kind: "h_start" | "h_end" | "s_start" | "s_end";
         id: number;
         extractId?: number | null;
-        color?: string;
+        verifiedColour?: string;
         globalSearchIndex?: number;
     }[] = [];
 
@@ -573,7 +573,7 @@ const renderPageContent = (page: DocumentPage): string => {
             kind: "h_start",
             id: idx,
             extractId: h.id || null,
-            color: h.color,
+            verifiedColour: h.verified_colour,
         });
         events.push({
             pos: h.end_offset,
@@ -671,7 +671,7 @@ const renderPageContent = (page: DocumentPage): string => {
         }
 
         if (ev.kind === "h_start") {
-            openTag("h", `<span class="doc-extract cursor-pointer" style="background-color: ${ev.color}" data-extract-id="${ev.extractId}">`);
+            openTag("h", `<span class="doc-extract cursor-pointer" style="background-color: ${ev.verifiedColour}" data-extract-id="${ev.extractId}">`);
         } else if (ev.kind === "s_start") {
             const globalIdx = ev.globalSearchIndex ?? ev.id;
             const cls =

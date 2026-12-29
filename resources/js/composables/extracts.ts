@@ -13,7 +13,7 @@ export interface Extract {
     extract: string;
     start_offset: number;
     end_offset: number;
-    color: string;
+    verified_colour?: string; // set by the server, from `verified`
     search_terms: Array<SearchTerm>;
     search_terms_list: string;
     priority_actions: Array<PriorityActionLink>;
@@ -152,7 +152,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             extract: selectedText(currentSelection),
             start_offset: startOffset,
             end_offset: endOffset,
-            color: "yellow",
             priority_actions: priorityActionLinks(),
             search_terms_list: "",
             search_terms: [],
@@ -251,7 +250,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
             extract: currentExtract.value.extract,
             start_offset: currentExtract.value.start_offset,
             end_offset: currentExtract.value.end_offset,
-            color: 'yellow', // verified extract color
             search_terms: currentExtract.value.search_terms,
             search_terms_list: currentExtract.value.search_terms_list,
             priority_actions: priorityActionLinks(),
@@ -270,9 +268,8 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
                 `/extracts/${currentExtract.value.id}`,
                 updatedExtract,
             );
-            // the server returns the extract in the same shape as when loading, including score_group
-            // the server does not store the colour change, so keep the verified colour locally
-            currentExtract.value = { ...response.data, color: updatedExtract.color };
+            // the server returns the extract in the same shape as when loading, including verified_colour
+            currentExtract.value = response.data;
             const index = extracts.value.findIndex(
                 (h) => h.id === currentExtract.value.id,
             );

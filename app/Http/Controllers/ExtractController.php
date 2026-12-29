@@ -30,7 +30,7 @@ class ExtractController extends Controller
 
         $extract->syncPriorityActions($validated['priority_actions'] ?? []);
 
-        return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 201);
+        return response()->json(new ExtractResource($extract), 201);
     }
 
     /**
@@ -64,7 +64,7 @@ class ExtractController extends Controller
             $extract->syncPriorityActions($validated['priority_actions'] ?? []);
         }
 
-        return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 200);
+        return response()->json(new ExtractResource($extract), 200);
     }
 
     /**
