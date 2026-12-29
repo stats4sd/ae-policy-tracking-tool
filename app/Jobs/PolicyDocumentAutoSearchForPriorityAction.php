@@ -43,7 +43,7 @@ class PolicyDocumentAutoSearchForPriorityAction implements ShouldQueue
         }
 
         foreach ($this->priorityAction->searchTerms as $searchTerm) {
-            $term = $searchTerm->getTranslation('phrase', $this->policyDocument->language_id, useFallbackLocale: $this->policyDocument->assessment->language_id);
+            $term = $this->policyDocument->searchTermText($searchTerm);
 
             if (blank($term)) {
                 continue;

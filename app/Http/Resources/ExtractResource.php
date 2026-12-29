@@ -17,7 +17,8 @@ class ExtractResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $languageId = $this->policyDocument->language_id;
+        // Old documents have no language of their own: the assessment's language is used then.
+        $language = $this->policyDocument->searchLanguage();
         $terms = $this->searchTerms->sortBy('id');
 
         return [
@@ -34,12 +35,12 @@ class ExtractResource extends JsonResource
             'search_terms' => $terms
                 ->map(fn ($term) => [
                     'id' => $term->id,
-                    'phrase' => $term->getTranslation('phrase', $languageId, useFallbackLocale: false) ?? '',
+                    'phrase' => $term->getTranslation('phrase', $language, useFallbackLocale: false) ?? '',
                     'priority_action_id' => $term->priority_action_id,
                 ])
                 ->values(),
             'search_terms_list' => $terms
-                ->map(fn ($term) => $term->getTranslation('phrase', $languageId, useFallbackLocale: false) ?? '')
+                ->map(fn ($term) => $term->getTranslation('phrase', $language, useFallbackLocale: false) ?? '')
                 ->unique()
                 ->join(', ', ' and '),
             // each priority action with its own score, in the order of the codes (4.9 before 4.10)

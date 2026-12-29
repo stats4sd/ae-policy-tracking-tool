@@ -259,7 +259,6 @@ describe('POST /extracts', function () {
                 'extract' => 'Some text',
                 'start_offset' => 0,
                 'end_offset' => 10,
-                'color' => 'blue',
                 'priority_actions' => [['priority_action_id' => $foreign->id]],
             ])
             ->assertUnprocessable()
