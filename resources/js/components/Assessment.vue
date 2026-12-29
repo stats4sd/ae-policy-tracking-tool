@@ -133,7 +133,7 @@
                 />
             </div>
             <div class="grow lg:max-w-[65vw]">
-                <div class="w-full flex items-center" ref="contentAndSearch">
+                <div class="w-full flex items-center">
                     <input
                         v-model.lazy="searchQuery"
                         type="text"
@@ -166,7 +166,6 @@
                 <div class="flex align-middle items-center w-full">
                     <div
                         class="border border-gray-300 ps-12 mx-auto rounded-md overflow-scroll h-[75vh]"
-                        ref="contentDiv"
                     >
                         <div id="document_text">
                             <div ref="content-container" v-html="formattedDocumentContent"/>

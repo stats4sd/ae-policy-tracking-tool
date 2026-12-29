@@ -4,9 +4,6 @@ import {
     toValue,
     watch
 } from "vue";
-import {
-    scrollToSelection
-} from "@/composables/scrollHandler.ts";
 import { type DocumentPage } from "@/composables/extracts.ts";
 
 export function useLiveSearch(documentPages: Ref<DocumentPage[]>) {
@@ -67,7 +64,6 @@ export function useLiveSearch(documentPages: Ref<DocumentPage[]>) {
 
     const focusCurrentSearch = (): void => {
 
-        console.log('focusCurrentSearch', currentSearchIndex.value);
         // remove previous current markers
         const prev = document.querySelectorAll(".search-current");
         prev.forEach((el) => el.classList.remove("search-current"));
@@ -77,13 +73,10 @@ export function useLiveSearch(documentPages: Ref<DocumentPage[]>) {
         if (!sel) return;
         sel.classList.add("search-current");
 
-        if (!scrollToSelection(sel)) {
-            // fallback: scroll the element into view normally
-            sel.scrollIntoView({
-                behavior: "smooth",
-                block: "center"
-            });
-        }
+        sel.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
     };
 
     // navigate search results
