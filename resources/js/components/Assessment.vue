@@ -386,9 +386,7 @@
 <script setup lang="ts">
 import {
     computed,
-    defineProps,
     onMounted,
-    type Ref,
     ref,
     type UnwrapRef,
     useTemplateRef,
@@ -549,9 +547,6 @@ const updateFilteredExtracts = () => {
 // Utility: escape html
 const escapeHtml = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-// Track the global search match index across pages
-let globalSearchIdx = 0;
 
 // Render a single page's content with its extracts and search highlights
 const renderPageContent = (page: DocumentPage): string => {
@@ -721,7 +716,6 @@ const renderPageContent = (page: DocumentPage): string => {
 
 // Render combined HTML from all pages
 const renderContent = (): void => {
-    globalSearchIdx = 0;
     let fullHtml = "";
 
     for (const page of documentPages.value) {

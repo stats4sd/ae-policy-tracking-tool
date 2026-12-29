@@ -1,5 +1,4 @@
 import {
-    onMounted,
     ref,
     type Ref,
     toValue,
@@ -23,11 +22,6 @@ export function useLiveSearch(documentPages: Ref<DocumentPage[]>) {
         end: number
     }[]>([]);
     const currentSearchIndex: Ref<number, number> = ref<number>(-1);
-
-    // initial computation of search matches
-    onMounted(() => {
-        computeSearchMatches()
-    })
 
     // when searchQuery changes, recompute search matches
     watch(searchQuery, () => {
@@ -113,6 +107,5 @@ export function useLiveSearch(documentPages: Ref<DocumentPage[]>) {
         focusCurrentSearch,
         nextSearch,
         prevSearch,
-        computeSearchMatches
     }
 }

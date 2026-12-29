@@ -1,5 +1,5 @@
 import { scrollToSelection } from "@/composables/scrollHandler.ts";
-import { computed, onMounted, ref, type Ref, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, type Ref, watch } from "vue";
 
 import { getTextOffset } from "@/composables/domTextOffset.ts";
 import { buildCharMap, plainToRawOffset } from "@/composables/markdownMap.ts";
@@ -62,7 +62,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         extractPriorityActions.value.map((link) => ({ ...link }));
 
     const showModal = ref<boolean>(false);
-    const showExtractsSidebar = ref<boolean>(false);
 
 
     /*********** READ EXTRACTS FROM DATABASE ***********/
@@ -309,7 +308,6 @@ export function useExtracts(documentId: Ref<number, number>, contentContainer: R
         currentExtract,
         currentExtractId,
         showModal,
-        showExtractsSidebar,
         extractPriorityActions,
         extractPriorityActionIds,
         confirmExtract,
