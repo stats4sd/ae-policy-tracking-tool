@@ -32,7 +32,7 @@ class ExtractController extends Controller
             $extract->priorityActions()->attach($priorityActions);
         }
 
-        return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 201);
+        return response()->json(new ExtractResource($extract), 201);
     }
 
     /**
@@ -62,7 +62,8 @@ class ExtractController extends Controller
             $extract->verified = $validated['verified'];
         }
 
-        if (isset($validated['score_id'])) {
+        // A null score_id clears the score.
+        if (array_key_exists('score_id', $validated)) {
             $extract->score_id = $validated['score_id'];
         }
 
@@ -73,7 +74,7 @@ class ExtractController extends Controller
             $extract->priorityActions()->sync($validated['priority_actions']);
         }
 
-        return response()->json(new ExtractResource($extract->load(ExtractResource::RELATIONS)), 200);
+        return response()->json(new ExtractResource($extract), 200);
     }
 
     /**

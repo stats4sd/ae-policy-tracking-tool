@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\ScoreGroup;
 use App\Models\Assessment;
 use App\Models\Extract;
 use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
+use App\Models\Score;
 use App\Models\User;
 
 beforeEach(function () {
@@ -291,6 +293,35 @@ describe('PUT /extracts/{extract}', function () {
         expect($extract->fresh()->priorityActions)->toHaveCount(0);
     });
 
+    it('clears the score when score_id is null', function () {
+        $extract = Extract::factory()->create([
+            'policy_document_id' => $this->document->id,
+            'score_id' => Score::factory(),
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/extracts/{$extract->id}", ['score_id' => null])
+            ->assertOk()
+            ->assertJsonPath('score_id', null)
+            ->assertJsonPath('score_group', null);
+
+        expect($extract->fresh()->score_id)->toBeNull();
+    });
+
+    it('leaves the score unchanged when score_id is not sent', function () {
+        $score = Score::factory()->create();
+        $extract = Extract::factory()->create([
+            'policy_document_id' => $this->document->id,
+            'score_id' => $score->id,
+        ]);
+
+        $this->actingAs($this->user)
+            ->putJson("/extracts/{$extract->id}", ['verified' => true])
+            ->assertOk();
+
+        expect($extract->fresh()->score_id)->toBe($score->id);
+    });
+
     it('returns 404 for a non-existent extract', function () {
         $this->actingAs($this->user)
             ->putJson('/extracts/99999', [
@@ -409,7 +440,7 @@ describe('PUT /extracts/{extract} without priority_actions', function () {
 
 describe('extract JSON', function () {
     it('includes the score group when creating and updating an extract', function () {
-        $score = \App\Models\Score::factory()->create(['group' => \App\Enums\ScoreGroup::GoingBeyond]);
+        $score = Score::factory()->create(['group' => ScoreGroup::GoingBeyond]);
 
         $id = $this->actingAs($this->user)
             ->postJson('/extracts', [
@@ -432,6 +463,6 @@ describe('extract JSON', function () {
 });
 
 it('exposes a label attribute on scores', function () {
-    expect(\App\Models\Score::make(['name' => 'Constraint', 'score' => null])->label)->toBe('Constraint')
-        ->and(\App\Models\Score::make(['name' => 'Good', 'score' => 2])->label)->toBe('(2) Good');
+    expect(Score::make(['name' => 'Constraint', 'score' => null])->label)->toBe('Constraint')
+        ->and(Score::make(['name' => 'Good', 'score' => 2])->label)->toBe('(2) Good');
 });
