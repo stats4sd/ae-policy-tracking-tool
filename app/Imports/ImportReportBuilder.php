@@ -120,7 +120,10 @@ class ImportReportBuilder
                 'moved_from_duplicates' => $merger->moved,
                 'merged_with_duplicates' => $merger->repeated,
                 'unsupported_count' => $unsupported,
-                'unsupported' => array_slice($p->unsupportedQuotations, 0, self::MAX_LISTED),
+                'unsupported' => array_map(
+                    fn (array $q): array => $q + ['document_name' => $docNames[$q['document']] ?? $q['document']],
+                    array_slice($p->unsupportedQuotations, 0, self::MAX_LISTED),
+                ),
                 'cross_page' => $cross,
                 'three_or_more_pages' => $three,
                 'with_comment' => $withComment,

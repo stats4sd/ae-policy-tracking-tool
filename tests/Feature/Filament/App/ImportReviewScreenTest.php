@@ -126,6 +126,28 @@ it('points to the review queue when the build is finished', function () {
     livewire(ViewImport::class, ['record' => $this->import->id])->assertSee('Go through the Review queue')->assertDontSee('being built in the background');
 });
 
+it('lists the coded quotations that could not be read, by document', function () {
+    $this->import->update(['report' => ['quotations' => [
+        'unsupported_count' => 3,
+        'unsupported' => [
+            ['ref' => '5:1', 'document' => 'D 5', 'document_name' => 'Minutes.docx', 'reason' => 'the quotation has no PDF text position'],
+            ['ref' => '5:2', 'document' => 'D 5', 'document_name' => 'Minutes.docx', 'reason' => 'the quotation has no PDF text position'],
+            ['ref' => '7:4', 'document' => 'D 7', 'reason' => 'the quotation text is empty'],
+        ],
+    ]]]);
+
+    livewire(ViewImport::class, ['record' => $this->import->id])
+        ->assertSee('3 coded quotations could not be read.')
+        ->assertSee('Minutes.docx: 2 quotations, the quotation has no PDF text position')
+        ->assertSee('D 7: 1 quotation, the quotation text is empty');
+});
+
+it('says nothing about unreadable quotations when every one was read', function () {
+    $this->import->update(['report' => ['quotations' => ['unsupported_count' => 0, 'unsupported' => []]]]);
+
+    livewire(ViewImport::class, ['record' => $this->import->id])->assertDontSee('could not be read');
+});
+
 it('shows why a file could not be read', function () {
     $this->import->refresh();
     $this->import->update(['status' => ImportStatus::Failed, 'error' => 'The file is not an Atlas.ti project.']);

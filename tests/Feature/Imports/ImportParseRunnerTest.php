@@ -164,6 +164,7 @@ it('writes a report with counts and everything that was left out', function () {
         ->and($r['quotations']['merged_with_duplicates'])->toBe(1)
         ->and($r['quotations']['unsupported_count'])->toBe(2)
         ->and(collect($r['quotations']['unsupported'])->pluck('reason')->implode('|'))->toContain('Broken')->toContain('outside page 1')
+        ->and(collect($r['quotations']['unsupported'])->pluck('document_name')->all())->toEqualCanonicalizing(['Broken', 'Doc A'])
         ->and($r['quotations']['cross_page'])->toBe(1)
         ->and($r['quotations']['with_comment'])->toBe(1)
         ->and($r['codes']['total'])->toBe(4)

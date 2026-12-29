@@ -106,6 +106,23 @@ class ViewImport extends ViewRecord
                     ->visible(fn (): bool => in_array($this->record->status, [ImportStatus::Building, ImportStatus::AwaitingReview, ImportStatus::Completed, ImportStatus::Failed], true))
                     ->state(fn (): string => $this->buildSummary()),
             ]),
+            Section::make('Not imported')
+                ->description('Coded quotations of the project file that could not be read. They are not in this import and get no extract. Add them by hand if they matter.')
+                ->visible(fn (): bool => $this->unreadableQuotationCount() > 0)
+                ->collapsible()
+                ->schema([
+                    TextEntry::make('unreadable_count')
+                        ->hiddenLabel()
+                        ->color('danger')
+                        ->state(function (): string {
+                            $count = $this->unreadableQuotationCount();
+                            $listed = count($this->record->report['quotations']['unsupported'] ?? []);
+
+                            return "{$count} coded quotations could not be read.".($listed < $count ? " The first {$listed} are listed." : '');
+                        }),
+                    TextEntry::make('unreadable')->hiddenLabel()->bulleted()
+                        ->state(fn (): array => $this->unreadableQuotations()),
+                ]),
             Section::make('Problems')
                 ->description('These stop the confirmation. Fix every one of them.')
                 ->visible(fn (): bool => $this->record->isMappingEditable() && ! $this->plan()->canConfirm())
@@ -337,6 +354,31 @@ class ViewImport extends ViewRecord
                         ->success()->send();
                 }),
         ];
+    }
+
+    /** How many coded quotations of the source had no text that could be read (a Word file, no text position). */
+    private function unreadableQuotationCount(): int
+    {
+        return (int) ($this->record->report['quotations']['unsupported_count'] ?? 0);
+    }
+
+    /**
+     * One line for each document: how many of its quotations could not be read, and why.
+     *
+     * @return list<string>
+     */
+    private function unreadableQuotations(): array
+    {
+        return collect($this->record->report['quotations']['unsupported'] ?? [])
+            ->groupBy(fn (array $q): string => ($q['document_name'] ?? $q['document'])."\0".$q['reason'])
+            ->map(function ($group): string {
+                $first = $group->first();
+                $noun = $group->count() === 1 ? 'quotation' : 'quotations';
+
+                return ($first['document_name'] ?? $first['document']).": {$group->count()} {$noun}, {$first['reason']}";
+            })
+            ->values()
+            ->all();
     }
 
     /** Whether the import has changed the assessment: its mapping was confirmed, or its build was started. */
