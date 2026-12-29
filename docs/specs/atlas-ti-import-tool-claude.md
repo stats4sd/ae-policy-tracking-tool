@@ -271,13 +271,10 @@ Naming follows the keyword pair (`default_search_terms` / `search_terms`), so th
 
 #### Migrating existing data
 
-*   For every assessment, including soft-deleted ones: copy the default list, then repoint `extract_priority_action`, `statements`, `themes` and `search_terms` from the code to the new row, matching on assessment and code.
-*   The default list is the published tracker's 22 actions. The platform's 4.4 and 4.5 are merged into one action, 4.5, as numbered in the tracker. Default keywords and any existing rows on 4.4 move to 4.5.
-*   Existing data does not need to survive in a meaningful form, because existing assessments will be reassessed. The repointing above is there so that nothing breaks, not to preserve results. It needs no rehearsal against production beyond a normal backup.
-*   One-way migration, in two files. `…100000_create_per_assessment_priority_actions` only adds (new tables and `priority_action_id_new` columns, filled by assessment and code) and can be reversed. It first checks the data and stops, before changing anything, if a row points at an unknown action or an extract has no assessment. `…110000_switch_to_per_assessment_priority_actions` switches the columns, drops the old table and cannot be reversed. MySQL cannot roll back schema changes, so the second file checks what is done at each step and can be run again after a failure.
-*   4.4 is merged into 4.5 only when both exist. An extract linked to both keeps one link and its score. The local development database already has 22 actions.
-*   Tested: `tests/Feature/Database/PerAssessmentPriorityActionsMigrationTest.php` builds the old structure on a scratch SQLite file and checks every table. Also rehearsed on a MySQL copy of the development database (14 assessments, 5,906 extract links): all counts kept, no link across assessments.
-*   **Deploying (staging):** back up the database first. Empty the queue before migrating (queued search jobs hold the old string ids). Ask users to reload after deployment, because an open page still sends the old codes.
+*   Existing data is not carried over, because existing assessments will be reassessed and re-imported. Set up the database with `php artisan migrate:fresh --seed`, which deletes everything in it.
+*   One migration, `2026_12_09_100000_create_per_assessment_priority_actions`. It drops the old `priority_actions` table, creates `default_priority_actions` and the per-assessment `priority_actions`, and points the related tables at the new integer ids. It cannot be reversed.
+*   The default list is the published tracker's 22 actions. The platform's old 4.4 and 4.5 are one action, 4.5, as numbered in the tracker.
+*   **Deploying (staging):** back up the database first if anything in it is still needed. Empty the queue before migrating (queued search jobs hold the old string ids). Ask users to reload after deployment, because an open page still sends the old codes.
 
 #### Code that changes
 
@@ -330,7 +327,7 @@ The review covered four points:
         *   Tests: `ExtractControllerTest`, `ExtractTest`, and a viewer test for a selection across two and three pages.
 *   **What a position is. Decided.** Extracts stay offsets into per-page markdown, anchored by page number. The page is exact, so only the position inside a page depends on matching. Atlas stores positions against the PDF's own text. Section 7 exists only to bridge the two.
 *   **A score for each priority action. Decided 2026-12-08.** Atlas allows any number of codes on a quotation. The score now belongs to the link between an extract and a priority action: `extract_priority_action.score_id`, nullable, with a unique pair of `extract_id` and `priority_action_id`. An extract can have a different score for each of its priority actions. A score must belong to a priority action: an extract with no priority action has no score. Like Atlas, a priority action cannot be linked twice to one extract, so it has at most one score on that extract. `extracts.score_id` is removed.
-    *   Migration: the old extract score is copied to each of its priority actions, duplicates of the same pair are removed, then the column is dropped.
+    *   Migration: adds `score_id` and the unique pair to `extract_priority_action`, then drops `extracts.score_id`. Old scores are not copied, and it cannot be reversed.
     *   API: `priority_actions` stays a list of ids. `priority_action_scores` is a map from priority action id to score id. The list endpoint returns both. A score for a priority action that is not on the extract is rejected.
     *   Viewer: the edit form shows one score selector for each chosen priority action. The sidebar colours each priority action by its own score. The score filter matches the scores of the selected priority actions, or any score when none are selected.
     *   Review Extracts table: the score column and the Edit + Verify form show and change the score of the priority action in the current tab.
@@ -715,7 +712,7 @@ Using the Kenya project as the fixture:
 ## 14\. Suggested delivery order
 
 1.  **Parser and staging.** The adapter interface and normalised staging tables (4.1, 9), the Atlas.ti adapter with its PLUT reader, the artisan command (`import:run {format} {path} {assessment}`), and the import report. Testable on Kenya with no UI. Does not depend on 5.3 or 5.6.
-2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 to 2026-12-14: tables, data migration, creation hook, scoping of every query, viewer, admin default list, and the Setup screen for assessment admins (add, rename, renumber, delete; Setup > Priority Actions). Table actions in Filament ignore the resource's canEdit/canDelete, so each action is authorized explicitly. Search term editing stays open to all members.
+2.  **Per-assessment priority actions** (5.3). Built 2026-12-10 to 2026-12-14: tables, migration, creation hook, scoping of every query, viewer, admin default list, and the Setup screen for assessment admins (add, rename, renumber, delete; Setup > Priority Actions). Table actions in Filament ignore the resource's canEdit/canDelete, so each action is authorized explicitly. Search term editing stays open to all members.
 3.  **Cross-page extracts** (5.6). Migration, API validation, the viewer (including the existing defect with selections across pages), display and exports. Can run alongside step 2. The score for each priority action is done (5.6). Settle overlap at the same time. Must finish before step 6.
 4.  **Other prerequisites.** Score scale with `Constraint` and the group field, document type, assessment admin policy, `verifiedExtracts` fix, tenant authorisation on the extract API.
 5.  **Mapping screen.** Auto-mapping against the default list, creating and updating the assessment's actions, aliases, document list.
