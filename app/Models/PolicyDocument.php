@@ -24,6 +24,8 @@ class PolicyDocument extends Model implements HasMedia
     protected $casts = [
         'text_direction' => TextDirection::class,
         'processing' => 'boolean',
+        'year' => 'integer',
+        'end_year' => 'integer',
     ];
 
     /** @return BelongsTo<Assessment, $this> */
@@ -73,11 +75,7 @@ class PolicyDocument extends Model implements HasMedia
     /** @return HasMany<Extract, $this> */
     public function verifiedExtracts(): HasMany
     {
-        // The two conditions must be grouped. Without the closure the generated SQL is
-        // `policy_document_id = ? and verified = ? or automatic = ?`, which counts every
-        // manual extract in the database against every document.
-        return $this->hasMany(Extract::class)
-            ->where(fn ($query) => $query->where('extracts.verified', true)->orWhere('extracts.automatic', false));
+        return $this->hasMany(Extract::class)->verified();
     }
 
     /**
@@ -116,6 +114,14 @@ class PolicyDocument extends Model implements HasMedia
         $this->deleteAutomaticExtracts();
         $this->processing();
         PolicyDocumentAutoSearch::dispatch($this);
+    }
+
+    /** The short title, or the full name when there is no short title. */
+    protected function displayTitle(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => $this->short_title ?: $this->name,
+        );
     }
 
     /** @return Attribute<string, $this> */

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasPriorityActionCode;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $number
  * @property string $name
  * @property string $short_name
+ * @property-read string $display_name
  */
 class PriorityAction extends Model
 {
@@ -38,6 +40,14 @@ class PriorityAction extends Model
                 throw new DomainException("Priority action {$priorityAction->code} still has extracts, statements or themes. Move or remove them first.");
             }
         });
+    }
+
+    /** The short name, or the full name when there is no short name. */
+    protected function displayName(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => $this->short_name ?: $this->name,
+        );
     }
 
     /** Extracts, statements or themes are linked to this priority action. */

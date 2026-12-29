@@ -202,3 +202,12 @@ describe('PolicyDocument model', function () {
     });
 
 });
+
+it('is shown by its short title, or by its name when it has no short title', function (?string $shortTitle, string $expected) {
+    $document = PolicyDocument::factory()->make(['name' => 'National Soil Policy 2020', 'short_title' => $shortTitle]);
+
+    expect($document->display_title)->toBe($expected);
+})->with([
+    'with a short title' => ['Soil Policy', 'Soil Policy'],
+    'without a short title' => [null, 'National Soil Policy 2020'],
+]);

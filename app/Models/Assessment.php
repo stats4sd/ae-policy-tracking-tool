@@ -106,6 +106,16 @@ class Assessment extends Team implements HasName
         return $this->hasMany(PolicyDocument::class);
     }
 
+    /**
+     * The next steps for national policy that the team wrote for the summary, in display order.
+     *
+     * @return HasMany<RecommendedAction, $this>
+     */
+    public function recommendedActions(): HasMany
+    {
+        return $this->hasMany(RecommendedAction::class)->ordered();
+    }
+
     /** @return HasMany<Import, $this> */
     public function imports(): HasMany
     {
@@ -160,8 +170,7 @@ class Assessment extends Team implements HasName
     /** @return HasManyThrough<Extract, PolicyDocument, $this> */
     public function verifiedExtracts(): HasManyThrough
     {
-        return $this->hasManyThrough(Extract::class, PolicyDocument::class)
-            ->where(fn ($q) => $q->where('extracts.verified', true)->orWhere('extracts.automatic', false));
+        return $this->hasManyThrough(Extract::class, PolicyDocument::class)->verified();
     }
 
     /** @return BelongsTo<Language, $this> */
