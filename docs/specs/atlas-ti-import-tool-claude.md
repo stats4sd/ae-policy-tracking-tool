@@ -391,7 +391,8 @@ upload -> parse -> [1. confirm mapping] -> build -> [2. review] -> complete
 
 ### 6.2 Parse (automatic)
 
-*   Done by the source adapter (4.1). For Atlas.ti: check it is a zip with a `project.aprx`, and check the format version and PLUT header against the supported list. Unknown versions fail with a clear message rather than guessing.
+*   Done by the source adapter (4.1). For Atlas.ti: check it is a zip with a `project.aprx`, and check the format version and PLUT header. Any 26.x project file version is accepted. A version other than `26.0.102`, or a file not saved by ATLAS.ti for Windows, gives a warning in the import report, because only that combination has been tested. Other major versions and unknown PLUT headers fail with a clear message rather than guessing.
+*   Stop if the project has no codes, or no coded quotation that can be read. A changed file format could look like an empty project, so the message names the file version when it is newer than `26.0.102`.
 *   Read documents, quotations, codes, code groups, document groups, links and comments into staging tables (section 9).
 *   Atlas.ti adapter: recover quotation text for every coded quotation from PLUT, and keep each page's text in `import_document_pages`.
 *   Detect duplicate documents by content hash.
@@ -702,7 +703,9 @@ Status 2026-12-15 of this section:
 | Document with no coded quotations | Imported if ticked. No extracts. |
 | Quotation text empty or whitespace | Skipped. Listed in the report. |
 | Non-PDF document, or PDF with no PLUT file | Document and its quotations reported as unsupported. Rest of the import continues. |
-| Unsupported Atlas or PLUT version | Parse fails with a clear message. |
+| Atlas file version outside 26.x, or unknown PLUT version | Parse fails with a clear message. |
+| Atlas file version 26.x other than `26.0.102`, or a file not saved by ATLAS.ti for Windows | Parsed, with a warning. |
+| No codes, or no readable coded quotations | Parse fails with a clear message. |
 | Overlapping quotations | Allowed. The viewer already nests highlights. |
 | Cross-page quotation | One extract with `end_page_number`. Each page segment is anchored separately (7). |
 | Source gives no quotation text | The adapter must recover it. If it cannot, the quotation is reported as unsupported. |
