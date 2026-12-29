@@ -25,6 +25,22 @@ final readonly class ScoreProfile
         $this->counts = array_replace(array_fill_keys(self::SCALE, 0), array_intersect_key($counts, array_flip(self::SCALE)));
     }
 
+    /** A score as it is written, with its sign: "+3", "-2", "0". */
+    public static function signed(int $score): string
+    {
+        return $score > 0 ? "+{$score}" : (string) $score;
+    }
+
+    /** A score as it is spelled in the names of the score colours: "n4" for -4, "3" for 3, "none" for no score. */
+    public static function slug(?int $score): string
+    {
+        return match (true) {
+            $score === null => 'none',
+            $score < 0 => 'n'.abs($score),
+            default => (string) $score,
+        };
+    }
+
     public static function merge(self ...$profiles): self
     {
         $counts = [];

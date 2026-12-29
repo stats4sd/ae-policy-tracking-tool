@@ -60,3 +60,16 @@ it('merges profiles by adding their counts', function () {
         ->and($merged->unscored)->toBe(4)
         ->and($merged->score())->toBe(2);
 });
+
+it('writes a score with its sign and spells it for the score colours', function (?int $score, ?string $signed, string $slug) {
+    expect(ScoreProfile::slug($score))->toBe($slug);
+
+    if ($score !== null) {
+        expect(ScoreProfile::signed($score))->toBe($signed);
+    }
+})->with([
+    'regressive' => [-4, '-4', 'n4'],
+    'supportive' => [3, '+3', '3'],
+    'zero' => [0, '0', '0'],
+    'no score' => [null, null, 'none'],
+]);

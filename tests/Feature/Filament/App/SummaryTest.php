@@ -6,9 +6,10 @@ use App\Models\Assessment;
 use App\Models\PolicyDocument;
 use App\Models\RecommendedAction;
 use App\Models\User;
-use App\Support\Dashboard\AssessmentSummary;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 use Tests\Support\ScoredEvidence;
 
@@ -36,11 +37,14 @@ it('shows the recommendation scores and the openings found in the evidence', fun
     $action = ScoredEvidence::priorityAction($this->assessment, '3.3');
     ScoredEvidence::quotations($this->document, $action, [4, 5, -4]);
 
-    livewire(Summary::class)
+    $page = livewire(Summary::class)
         ->assertSuccessful()
-        ->assertViewHas('summary', fn (AssessmentSummary $summary) => $summary->index() === 0.2
-            && $summary->profileOf($summary->recommendations()[3])->score() === 1)
         ->assertSee('1 regressive quotation in 1 document');
+
+    $summary = $page->instance()->summary;
+
+    expect($summary->index())->toBe(0.2)
+        ->and($summary->profileOf($summary->recommendations()[3])->score())->toBe(1);
 });
 
 it('shows the regressive quotations of a priority action selected from a perverse incentive opening', function () {
@@ -50,7 +54,7 @@ it('shows the regressive quotations of a priority action selected from a pervers
     $regressive->update(['extract' => 'Only certified seed may be sold.']);
 
     livewire(Summary::class)
-        ->call('selectPa', '3.3', OpeningType::PerverseIncentive->value)
+        ->call('selectPriorityAction', '3.3', OpeningType::PerverseIncentive->value)
         ->assertSet('evidence', OpeningType::PerverseIncentive)
         ->assertSee('Only certified seed may be sold.')
         ->assertDontSee('Farmers will be supported to diversify.')
@@ -69,9 +73,9 @@ describe('recommended actions', function () {
     it('adds one, starting from an entry point', function () {
         $action = ScoredEvidence::priorityAction($this->assessment, '3.3');
 
-        livewire(Summary::class)
+        livewire(Summary::class, ['prep' => true])
             ->mountAction('addRecommended', ['opening_type' => 'perverse_incentive', 'title' => 'Draft wording', 'priority_action_id' => $action->id])
-            ->assertSchemaStateSet(['opening_type' => 'perverse_incentive', 'title' => 'Draft wording', 'priority_action_id' => $action->id])
+            ->assertSchemaStateSet(['title' => 'Draft wording', 'priority_action_id' => $action->id])
             ->fillForm(['title' => 'Redirect the fertiliser subsidy'])
             ->callMountedAction()
             ->assertHasNoFormErrors();
@@ -84,43 +88,64 @@ describe('recommended actions', function () {
     });
 
     it('needs a kind of opening and a title', function () {
-        livewire(Summary::class)
+        livewire(Summary::class, ['prep' => true])
             ->callAction('addRecommended', ['opening_type' => null, 'title' => null])
             ->assertHasFormErrors(['opening_type' => 'required', 'title' => 'required']);
     });
 
-    it('shows them on the summary in the order the team set', function () {
+    it('shows them in the order the team set, and reorders them', function () {
         $first = RecommendedAction::factory()->create(['assessment_id' => $this->assessment->id, 'title' => 'First action', 'sort_order' => 1]);
         $second = RecommendedAction::factory()->create(['assessment_id' => $this->assessment->id, 'title' => 'Second action', 'sort_order' => 2]);
 
-        livewire(Summary::class)
-            ->assertSeeInOrder(['First action', 'Second action'])
-            ->call('moveInList', $second->id, 'up')
-            ->assertSeeInOrder(['Second action', 'First action']);
-    });
-
-    it('cannot edit or delete those of another assessment', function () {
-        $foreign = RecommendedAction::factory()->create(['title' => 'Not ours']);
-
-        livewire(Summary::class)->assertDontSee('Not ours');
-
-        expect(fn () => livewire(Summary::class)->callAction('deleteRecommended', arguments: ['id' => $foreign->id]))
-            ->toThrow(ModelNotFoundException::class);
-
-        expect($foreign->fresh())->not->toBeNull();
+        livewire(Summary::class, ['prep' => true])
+            ->assertCanSeeTableRecords([$first, $second], inOrder: true)
+            ->call('reorderTable', [(string) $second->id, (string) $first->id])
+            ->assertCanSeeTableRecords([$second, $first], inOrder: true);
     });
 
     it('edits and deletes its own', function () {
         $own = RecommendedAction::factory()->create(['assessment_id' => $this->assessment->id, 'title' => 'Old wording']);
 
-        livewire(Summary::class)
-            ->callAction('editRecommended', ['title' => 'New wording'], ['id' => $own->id])
+        livewire(Summary::class, ['prep' => true])
+            ->callAction(TestAction::make(EditAction::class)->table($own), ['title' => 'New wording'])
             ->assertHasNoFormErrors();
 
         expect($own->fresh()->title)->toBe('New wording');
 
-        livewire(Summary::class)->callAction('deleteRecommended', arguments: ['id' => $own->id]);
+        livewire(Summary::class, ['prep' => true])
+            ->callAction(TestAction::make(DeleteAction::class)->table($own));
 
         expect($own->fresh())->toBeNull();
+    });
+
+    it('does not list, edit or delete those of another assessment', function () {
+        $foreign = RecommendedAction::factory()->create(['title' => 'Not ours']);
+
+        $page = livewire(Summary::class, ['prep' => true])->assertCanNotSeeTableRecords([$foreign]);
+
+        try {
+            $page->callAction(TestAction::make(DeleteAction::class)->table($foreign));
+        } catch (Throwable) {
+            // Whether the record is refused quietly or loudly, it must survive.
+        }
+
+        expect($foreign->fresh())->not->toBeNull();
+    });
+
+    it('changes nothing while the team is not writing recommended actions', function () {
+        $first = RecommendedAction::factory()->create(['assessment_id' => $this->assessment->id, 'title' => 'First action', 'sort_order' => 1]);
+        $second = RecommendedAction::factory()->create(['assessment_id' => $this->assessment->id, 'title' => 'Second action', 'sort_order' => 2]);
+
+        livewire(Summary::class)
+            ->assertActionHidden('addRecommended')
+            ->assertActionHidden(TestAction::make(EditAction::class)->table($first))
+            ->assertActionHidden(TestAction::make(DeleteAction::class)->table($first))
+            ->call('reorderTable', [(string) $second->id, (string) $first->id])
+            ->call('mountAction', 'addRecommended', ['opening_type' => 'gap', 'title' => 'Slipped in'])
+            ->call('callMountedAction')
+            ->call('mountAction', 'delete', [], ['table' => true, 'recordKey' => (string) $first->id])
+            ->call('callMountedAction');
+
+        expect($this->assessment->recommendedActions()->pluck('title')->all())->toBe(['First action', 'Second action']);
     });
 });

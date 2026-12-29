@@ -71,7 +71,7 @@ class EntryPointFinder
                     type: OpeningType::PerverseIncentive,
                     headline: $this->count($profile->regressive(), 'regressive quotation').' in '.$this->count($documents, 'document')
                         .($entrenched > 0 ? ", {$entrenched} in law or in operation" : '')
-                        .". Scores {$this->signed($profile->score())} now, {$this->signed($profile->scoreWithoutRegressive())} without them.",
+                        .'. Scores '.ScoreProfile::signed($profile->score()).' now, '.ScoreProfile::signed($profile->scoreWithoutRegressive()).' without them.',
                     suggestion: "Review the provisions that work against: {$priorityAction->display_name}",
                     weight: abs($profile->mostSevereRegressive()) * 10000 + $entrenched * 100 + $profile->regressive(),
                     priorityAction: $priorityAction,
@@ -206,10 +206,5 @@ class EntryPointFinder
     private function count(int $number, string $noun): string
     {
         return $number.' '.Str::plural($noun, $number);
-    }
-
-    private function signed(int $score): string
-    {
-        return $score > 0 ? "+{$score}" : (string) $score;
     }
 }

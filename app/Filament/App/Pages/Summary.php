@@ -6,34 +6,63 @@ use App\Enums\OpeningType;
 use App\Exports\AssessmentDataExport\AssessmentExport;
 use App\Exports\DocumentSummaryExport\DocumentSummaryExport;
 use App\Exports\ExtractByRecommendationExport;
+use App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource;
 use App\Models\Assessment;
+use App\Models\Extract;
 use App\Models\PolicyDocument;
 use App\Models\PriorityAction;
 use App\Models\RecommendedAction;
-use App\Models\Score;
+use App\Models\Statement;
 use App\Support\Dashboard\AssessmentSummary;
+use App\Support\Dashboard\EntryPoint;
 use App\Support\Dashboard\EntryPointFinder;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Component;
+use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\TextSize;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Layout\Split;
+use Filament\Tables\Columns\Layout\Stack;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * The summary of an assessment: the openings it shows for moving national policy, the recommended actions the team
  * wrote against them, and the scores behind both, by CFS recommendation, priority action and policy document.
+ *
+ * The recommended actions are the only thing the page writes. They are listed in a table, and every way of changing
+ * them (add, edit, delete, reorder) asks canEditRecommendedActions() first.
  */
-class Summary extends Page
+class Summary extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     /** Number of quotations shown as evidence for the selected priority action. */
     public const EVIDENCE_LIMIT = 6;
+
+    /** Number of documents shown for the selected priority action. */
+    public const SELECTED_DOCUMENT_LIMIT = 8;
+
+    /** Number of statements shown for the selected priority action. */
+    public const STATEMENT_LIMIT = 5;
 
     /** Number of documents shown before "show all". */
     public const DOCUMENT_LIMIT = 12;
@@ -46,13 +75,13 @@ class Summary extends Page
 
     protected static string|BackedEnum|null $activeNavigationIcon = Heroicon::DocumentCheck;
 
-    /** The team is writing its recommended actions: shows the add, edit and delete controls. */
+    /** The team is writing its recommended actions: shows the add, edit, delete and reorder controls. */
     #[Url]
     public bool $prep = false;
 
-    /** Code of the priority action shown in the detail section. */
+    /** Code of the priority action shown in the detail section. The first one when empty or unknown. */
     #[Url(as: 'pa')]
-    public ?string $selectedPa = null;
+    public ?string $selectedPriorityActionCode = null;
 
     /**
      * The kind of opening whose quotations are listed for the selected priority action. Nullable so that a value
@@ -68,9 +97,18 @@ class Summary extends Page
         $this->evidence ??= OpeningType::PerverseIncentive;
     }
 
-    public function selectPa(string $code, ?string $openingType = null): void
+    /**
+     * Whether the recommended actions can be changed now. Every write on the page checks this, so it is the one
+     * place to add a permission check when some users get read-only access.
+     */
+    public function canEditRecommendedActions(): bool
     {
-        $this->selectedPa = $code;
+        return $this->prep;
+    }
+
+    public function selectPriorityAction(string $code, ?string $openingType = null): void
+    {
+        $this->selectedPriorityActionCode = $code;
 
         if ($openingType !== null) {
             $this->showEvidence($openingType);
@@ -86,9 +124,133 @@ class Summary extends Page
         }
     }
 
-    public function toggleAllDocuments(): void
+    #[Computed]
+    public function summary(): AssessmentSummary
     {
-        $this->allDocuments = ! $this->allDocuments;
+        return AssessmentSummary::for($this->assessment());
+    }
+
+    /**
+     * Entry points by kind of opening, strongest first.
+     *
+     * @return array<string, Collection<int, EntryPoint>>
+     */
+    #[Computed]
+    public function entryPoints(): array
+    {
+        return (new EntryPointFinder($this->summary))->all();
+    }
+
+    #[Computed]
+    public function selectedPriorityAction(): ?PriorityAction
+    {
+        $priorityActions = $this->summary->priorityActions();
+
+        return $priorityActions->firstWhere('code', $this->selectedPriorityActionCode) ?? $priorityActions->first();
+    }
+
+    /**
+     * The documents with the most evidence for the selected priority action.
+     *
+     * @return EloquentCollection<int, PolicyDocument>
+     */
+    #[Computed]
+    public function selectedDocuments(): EloquentCollection
+    {
+        $selected = $this->selectedPriorityAction;
+
+        return $this->summary->documents()
+            ->filter(fn (PolicyDocument $document) => $this->summary->profileOf($document, $selected)->hasEvidence())
+            ->sortByDesc(fn (PolicyDocument $document) => $this->summary->profileOf($document, $selected)->total())
+            ->take(self::SELECTED_DOCUMENT_LIMIT)
+            ->values();
+    }
+
+    /**
+     * The quotations of the selected priority action that are evidence for the kind of opening chosen.
+     *
+     * @return EloquentCollection<int, Extract>
+     */
+    #[Computed]
+    public function quotations(): EloquentCollection
+    {
+        return $this->summary->quotations($this->selectedPriorityAction, $this->evidence, self::EVIDENCE_LIMIT);
+    }
+
+    /**
+     * The first statements the team wrote for the selected priority action.
+     *
+     * @return EloquentCollection<int, Statement>
+     */
+    #[Computed]
+    public function statements(): EloquentCollection
+    {
+        return $this->selectedPriorityAction->statements()->with('theme')->limit(self::STATEMENT_LIMIT)->get();
+    }
+
+    /**
+     * The documents of the documents by recommendations table: those with the most evidence, or all of them.
+     *
+     * @return EloquentCollection<int, PolicyDocument>
+     */
+    #[Computed]
+    public function documents(): EloquentCollection
+    {
+        $documents = $this->summary->documents();
+
+        return $this->allDocuments ? $documents : $documents->take(self::DOCUMENT_LIMIT);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->relationship(fn (): HasMany => $this->assessment()->recommendedActions())
+            ->columns([
+                Split::make([
+                    TextColumn::make('position')
+                        ->rowIndex()
+                        ->badge()
+                        ->color('gray')
+                        ->grow(false),
+                    Stack::make([
+                        TextColumn::make('opening_type')
+                            ->badge(),
+                        TextColumn::make('title')
+                            ->weight(FontWeight::Medium)
+                            ->wrap(),
+                        TextColumn::make('description')
+                            ->wrap(),
+                        TextColumn::make('priorityAction.code')
+                            ->formatStateUsing(fn (RecommendedAction $record): string => "PA {$record->priorityAction->code} · {$record->priorityAction->display_name}")
+                            ->size(TextSize::ExtraSmall)
+                            ->color('gray')
+                            ->tooltip('Show the evidence for this priority action')
+                            ->action(fn (RecommendedAction $record) => $this->selectPriorityAction($record->priorityAction->code, $record->opening_type->value)),
+                        TextColumn::make('policyDocument.display_title')
+                            ->prefix('Targets: ')
+                            ->size(TextSize::ExtraSmall)
+                            ->color('gray')
+                            ->url(fn (RecommendedAction $record): ?string => $record->policyDocument
+                                ? PolicyDocumentResource::getUrl('review', ['record' => $record->policyDocument])
+                                : null),
+                    ])->space(1),
+                ]),
+            ])
+            ->contentGrid(['md' => 2])
+            ->recordActions([
+                EditAction::make()
+                    ->modalHeading('Edit recommended action')
+                    ->schema($this->recommendedActionForm())
+                    ->visible(fn (): bool => $this->canEditRecommendedActions()),
+                DeleteAction::make()
+                    ->visible(fn (): bool => $this->canEditRecommendedActions()),
+            ])
+            ->reorderable('sort_order', fn (): bool => $this->canEditRecommendedActions())
+            ->paginated(false)
+            ->emptyStateHeading('No recommended actions have been written yet')
+            ->emptyStateDescription(fn (): ?string => $this->canEditRecommendedActions()
+                ? null
+                : 'Choose "Write recommended actions" to add them, starting from the openings found in the evidence.');
     }
 
     protected function getHeaderActions(): array
@@ -128,12 +290,8 @@ class Summary extends Page
             ->icon(Heroicon::OutlinedPlus)
             ->modalHeading('Add a recommended action')
             ->modalSubmitActionLabel('Add')
-            ->fillForm(fn (array $arguments): array => [
-                'opening_type' => $arguments['opening_type'] ?? null,
-                'title' => $arguments['title'] ?? null,
-                'priority_action_id' => $arguments['priority_action_id'] ?? null,
-                'policy_document_id' => $arguments['policy_document_id'] ?? null,
-            ])
+            ->visible(fn (): bool => $this->canEditRecommendedActions())
+            ->fillForm(fn (array $arguments): array => Arr::only($arguments, ['opening_type', 'title', 'priority_action_id', 'policy_document_id']))
             ->schema($this->recommendedActionForm())
             ->action(function (array $data): void {
                 $this->assessment()->recommendedActions()->create([
@@ -143,62 +301,13 @@ class Summary extends Page
             });
     }
 
-    public function editRecommendedAction(): Action
-    {
-        return Action::make('editRecommended')
-            ->label('Edit')
-            ->icon(Heroicon::OutlinedPencil)
-            ->link()
-            ->modalHeading('Edit recommended action')
-            ->fillForm(fn (array $arguments): array => [
-                ...$this->recommendedAction($arguments)->only(['title', 'description', 'priority_action_id', 'policy_document_id']),
-                'opening_type' => $this->recommendedAction($arguments)->opening_type->value,
-            ])
-            ->schema($this->recommendedActionForm())
-            ->action(fn (array $data, array $arguments) => $this->recommendedAction($arguments)->update($data));
-    }
-
-    public function deleteRecommendedAction(): Action
-    {
-        return Action::make('deleteRecommended')
-            ->label('Delete')
-            ->icon(Heroicon::OutlinedTrash)
-            ->color('danger')
-            ->link()
-            ->requiresConfirmation()
-            ->action(fn (array $arguments) => $this->recommendedAction($arguments)->delete());
-    }
-
-    /**
-     * Moves a recommended action one place up or down the list.
-     */
-    public function moveInList(int $id, string $direction): void
-    {
-        $actions = $this->assessment()->recommendedActions()->get();
-        $from = $actions->search(fn (RecommendedAction $action) => $action->id === $id);
-        $to = $direction === 'up' ? $from - 1 : $from + 1;
-
-        if ($from === false || ! $actions->has($to)) {
-            return;
-        }
-
-        $ids = $actions->modelKeys();
-        [$ids[$from], $ids[$to]] = [$ids[$to], $ids[$from]];
-
-        foreach ($ids as $position => $actionId) {
-            $actions->find($actionId)->update(['sort_order' => $position + 1]);
-        }
-    }
-
     /** @return list<Component> */
     private function recommendedActionForm(): array
     {
         return [
             Select::make('opening_type')
                 ->label('Kind of opening')
-                ->options(collect(OpeningType::cases())->mapWithKeys(fn (OpeningType $type) => [
-                    $type->value => "{$type->getLabel()}: {$type->getDescription()}",
-                ]))
+                ->options(OpeningType::class)
                 ->required(),
             TextInput::make('title')
                 ->label('Recommended action')
@@ -210,25 +319,14 @@ class Summary extends Page
                 ->rows(4),
             Select::make('priority_action_id')
                 ->label('Priority action')
-                ->options(fn () => $this->assessment()->priorityActions()->ordered()->get()
-                    ->mapWithKeys(fn (PriorityAction $action) => [$action->id => "{$action->code} {$action->display_name}"]))
+                ->options(fn () => $this->summary->priorityActions()
+                    ->mapWithKeys(fn (PriorityAction $priorityAction) => [$priorityAction->id => "{$priorityAction->code} {$priorityAction->display_name}"]))
                 ->searchable(),
             Select::make('policy_document_id')
                 ->label('Policy document it targets')
-                ->options(fn () => $this->assessment()->policyDocuments()->orderBy('name')->get()
-                    ->pluck('display_title', 'id'))
+                ->options(fn () => $this->assessment()->policyDocuments()->orderBy('name')->get()->pluck('display_title', 'id'))
                 ->searchable(),
         ];
-    }
-
-    /**
-     * The recommended action an action was called for. Only those of the current assessment can be found.
-     *
-     * @param  array<string, mixed>  $arguments
-     */
-    private function recommendedAction(array $arguments): RecommendedAction
-    {
-        return $this->assessment()->recommendedActions()->findOrFail($arguments['id'] ?? null);
     }
 
     private function assessment(): Assessment
@@ -238,38 +336,9 @@ class Summary extends Page
 
     protected function getViewData(): array
     {
-        $assessment = $this->assessment()->loadMissing('jurisdiction');
-        $summary = AssessmentSummary::for($assessment);
-
-        $priorityActions = $summary->priorityActions();
-        $selected = $priorityActions->firstWhere('code', $this->selectedPa) ?? $priorityActions->first();
-        $documents = $summary->documents();
-        $years = $documents->pluck('year')->filter();
-
         return [
-            'assessment' => $assessment,
-            'summary' => $summary,
-            'scores' => Score::scaleNames(),
-            'recommendedActions' => $assessment->recommendedActions()->with(['priorityAction', 'policyDocument'])->get(),
-            'entryPoints' => (new EntryPointFinder($summary))->all(),
-            'openingTypes' => OpeningType::cases(),
-            'selected' => $selected,
-            'selectedDocuments' => $selected === null ? collect() : $documents
-                ->filter(fn (PolicyDocument $document) => $summary->profileOf($document, $selected)->hasEvidence())
-                ->sortByDesc(fn (PolicyDocument $document) => $summary->profileOf($document, $selected)->total())
-                ->take(8)
-                ->values(),
-            'evidenceKinds' => OpeningType::withQuotations(),
-            'quotations' => $selected === null
-                ? collect()
-                : $summary->quotations($selected, $this->evidence, self::EVIDENCE_LIMIT),
-            'statements' => $selected === null
-                ? collect()
-                : $selected->statements()->with('theme')->limit(5)->get(),
-            'documents' => $this->allDocuments ? $documents : $documents->take(self::DOCUMENT_LIMIT),
-            'documentCount' => $documents->count(),
-            'documentLimit' => self::DOCUMENT_LIMIT,
-            'yearRange' => $years->isEmpty() ? null : [$years->min(), $years->max()],
+            'assessment' => $this->assessment()->loadMissing('jurisdiction'),
+            'summary' => $this->summary,
         ];
     }
 }
