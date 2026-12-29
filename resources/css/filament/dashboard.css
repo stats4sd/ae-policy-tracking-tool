@@ -53,3 +53,27 @@
 .dash-section.header-dark .fi-section-header button {
     color: #f9fafb;
 }
+
+/*
+ * A Filament table inside a dashboard section. The section is already the frame, so the table loses its own frame
+ * and its toolbar row, and its cards are drawn like the other cards of the dashboards.
+ */
+.dash-bare-table .fi-ta-ctn {
+    background-color: transparent;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.dash-bare-table .fi-ta-header-toolbar {
+    display: none;
+}
+
+.dash-bare-table .fi-ta-content-ctn .fi-ta-content.fi-ta-content-grid {
+    padding: 0;
+}
+
+.dash-bare-table .fi-ta-content-ctn .fi-ta-content.fi-ta-content-grid .fi-ta-record {
+    border: 1px solid var(--color-gray-200);
+    border-radius: 0;
+    box-shadow: none;
+}

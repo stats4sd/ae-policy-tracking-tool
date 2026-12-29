@@ -246,6 +246,7 @@ class Summary extends Page implements HasTable
                     ->visible(fn (): bool => $this->canEditRecommendedActions()),
             ])
             ->reorderable('sort_order', fn (): bool => $this->canEditRecommendedActions())
+            ->reorderRecordsTriggerAction(fn (Action $action): Action => $action->hidden())
             ->paginated(false)
             ->emptyStateHeading('No recommended actions have been written yet')
             ->emptyStateDescription(fn (): ?string => $this->canEditRecommendedActions()
@@ -299,6 +300,20 @@ class Summary extends Page implements HasTable
                     'sort_order' => (int) $this->assessment()->recommendedActions()->max('sort_order') + 1,
                 ]);
             });
+    }
+
+    /**
+     * Switches dragging the recommended actions into order on and off. It stands in for the reorder button of the
+     * table, which sits in a toolbar of its own that the page hides.
+     */
+    public function reorderRecommendedActionsAction(): Action
+    {
+        return Action::make('reorderRecommendedActions')
+            ->label(fn (): string => $this->isTableReordering() ? 'Done reordering' : 'Reorder')
+            ->icon(fn (): Heroicon => $this->isTableReordering() ? Heroicon::OutlinedCheck : Heroicon::OutlinedArrowsUpDown)
+            ->color('gray')
+            ->visible(fn (): bool => $this->canEditRecommendedActions() && $this->assessment()->recommendedActions()->count() > 1)
+            ->action(fn () => $this->toggleTableReordering());
     }
 
     /** @return list<Component> */

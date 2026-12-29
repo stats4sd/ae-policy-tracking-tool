@@ -99,6 +99,8 @@ describe('recommended actions', function () {
 
         livewire(Summary::class, ['prep' => true])
             ->assertCanSeeTableRecords([$first, $second], inOrder: true)
+            ->callAction('reorderRecommendedActions')
+            ->assertSet('isTableReordering', true)
             ->call('reorderTable', [(string) $second->id, (string) $first->id])
             ->assertCanSeeTableRecords([$second, $first], inOrder: true);
     });
@@ -138,6 +140,7 @@ describe('recommended actions', function () {
 
         livewire(Summary::class)
             ->assertActionHidden('addRecommended')
+            ->assertActionHidden('reorderRecommendedActions')
             ->assertActionHidden(TestAction::make(EditAction::class)->table($first))
             ->assertActionHidden(TestAction::make(DeleteAction::class)->table($first))
             ->call('reorderTable', [(string) $second->id, (string) $first->id])

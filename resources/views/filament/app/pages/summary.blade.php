@@ -15,11 +15,14 @@
 
         <x-filament::section class="header-dark dash-section" heading="RECOMMENDED ACTIONS"
                              description="Concrete next steps for national policy, written by the assessment team from the openings below">
-            {{ $this->table }}
+            <div class="dash-bare-table">
+                {{ $this->table }}
+            </div>
 
             @if($this->canEditRecommendedActions())
-                <div class="mt-4">
+                <div class="mt-4 flex flex-wrap gap-3">
                     {{ $this->addRecommendedAction }}
+                    {{ $this->reorderRecommendedActionsAction }}
                 </div>
             @endif
         </x-filament::section>
