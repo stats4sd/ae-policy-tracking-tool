@@ -27,8 +27,6 @@ class AssessmentOverview extends Page
 
     public ?Assessment $assessment;
 
-    public ?Collection $statementsByType;
-
     public ?Collection $recommendations;
 
     public int $activeTab;

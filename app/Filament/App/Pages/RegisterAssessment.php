@@ -26,7 +26,6 @@ use Illuminate\Support\HtmlString;
 
 class RegisterAssessment extends RegisterTenant
 {
-    // protected string $view = 'filament.app.pages.register-assessment';
     protected Width|string|null $maxContentWidth = Width::FiveExtraLarge;
 
     public static function getLabel(): string
@@ -95,7 +94,6 @@ class RegisterAssessment extends RegisterTenant
                                 ->relationship('invites')
                                 ->table([
                                     TableColumn::make('email'),
-                                    TableColumn::make('status'),
                                 ])
                                 ->schema([
                                     TextInput::make('email')

@@ -7,7 +7,6 @@ use App\Livewire\ThemesForExtractsTable;
 use App\Models\PriorityAction;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Livewire;
@@ -58,21 +57,6 @@ class ListExtracts extends ListRecords
                 $query->whereHas('priorityActions', fn ($q) => $q->where('priority_actions.id', $this->activeTab));
             }
         });
-    }
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('Export to Excel')
-                ->color('warning')
-                ->action(function () {
-                    Notification::make('temp')
-                        ->title('Feature coming soon')
-                        ->body('This export feature is coming soon')
-                        ->warning()
-                        ->send();
-                }),
-        ];
     }
 
     public function getHeading(): string

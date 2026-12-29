@@ -4,7 +4,6 @@ namespace App\Filament\App\Resources\PolicyDocuments\Pages;
 
 use App\Filament\App\Resources\PolicyDocuments\PolicyDocumentResource;
 use App\Models\PolicyDocument;
-use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Facades\Filament;
@@ -64,16 +63,6 @@ class BulkUploadPage extends ListRecords implements HasActions, HasSchemas
                     ->storeFiles(false),
             ])
             ->statePath('data');
-    }
-
-    // define actions
-    protected function saveFormAction(): Action
-    {
-
-        return Action::make('save')
-            ->label(__('filament-panels::resources/pages/edit-record.form.actions.save.label'))
-            ->submit('save');
-
     }
 
     // define what to do when user clicked Save button

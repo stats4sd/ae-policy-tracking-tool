@@ -25,7 +25,6 @@
                                     :statements="$action->statements"
                                     :priority-action="$action"
                                     :wire:key='"{$action->id}_statement_editor"'
-                                    :first="$loop->first"
                             />
                     </div>
                 </x-filament::section>
