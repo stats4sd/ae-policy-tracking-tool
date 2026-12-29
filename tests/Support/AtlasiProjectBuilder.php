@@ -47,6 +47,8 @@ class AtlasiProjectBuilder
 
     private string $version = '26.0.102';
 
+    private string $creator = 'ATLAS.ti for Windows';
+
     private string $creatorVersion = '26.1.2.34710';
 
     private bool $bom = true;
@@ -143,6 +145,13 @@ class AtlasiProjectBuilder
     public function version(string $version): self
     {
         $this->version = $version;
+
+        return $this;
+    }
+
+    public function creator(string $creator): self
+    {
+        $this->creator = $creator;
 
         return $this;
     }
@@ -270,7 +279,7 @@ class AtlasiProjectBuilder
         }
 
         $xml = $this->xmlOverride ?? ('<?xml version="1.0" encoding="utf-8"?>'
-            .'<storedHU xmlns="'.self::NS.'" allowDuplicateCodings="false" creator="ATLAS.ti for Windows" creatorVersion="'.$this->creatorVersion.'" hasAHtml1Content="false" hasLinkedMedia="false" method="AML (ATLAS Markup Language)" saved="2026-10-05T09:57:05Z" version="'.$this->version.'">'
+            .'<storedHU xmlns="'.self::NS.'" allowDuplicateCodings="false" creator="'.$this->e($this->creator).'" creatorVersion="'.$this->creatorVersion.'" hasAHtml1Content="false" hasLinkedMedia="false" method="AML (ATLAS Markup Language)" saved="2026-10-05T09:57:05Z" version="'.$this->version.'">'
             .'<users><user guid="'.self::USER_GUID.'" name="Test Coder"/><user guid="'.self::SYSTEM_USER_GUID.'" name="ATLAS.ti"/></users>'
             .'<hermUnit guid="E8BAEE55-F274-4217-88EE-000000000001" cDate="2026-05-10T08:50:37Z" cUser="'.self::USER_GUID.'" defMemoType="Memo" mDate="2026-08-31T11:45:00Z" mUser="'.self::USER_GUID.'" name="Test project" pass="'.self::PROJECT_PASSWORD.'" saveId="4AF2D502-3528-436E-A59C-000000000001"/>'
             .'<contents>'.$contentXml.'</contents><media>'.$mediumXml.'</media><mediaLinks/>'
