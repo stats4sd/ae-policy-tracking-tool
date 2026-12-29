@@ -21,7 +21,7 @@
 
 <script setup lang="ts">
 
-import { ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 
 const open = ref<boolean>(true);
 
@@ -38,26 +38,14 @@ const close = () => {
   emit('close');
 };
 
-const onMounted = () => {
-  const onEscape = (e: KeyboardEvent) => {
-    if (e.key === "Esc" || e.key === "Escape") {
-      close();
-    }
-  };
-
-  document.addEventListener("keydown", onEscape);
-
+const closeOnEscape = (e: KeyboardEvent) => {
+  if (e.key === "Esc" || e.key === "Escape") {
+    close();
+  }
 };
 
-const onUnmounted = () => {
+onMounted(() => document.addEventListener("keydown", closeOnEscape));
 
-  const onEscape = (e: KeyboardEvent) => {
-    if (e.key === "Esc" || e.key === "Escape") {
-      close();
-    }
-  };
-
-  document.removeEventListener("keydown", onEscape);
-};
+onUnmounted(() => document.removeEventListener("keydown", closeOnEscape));
 
 </script>
