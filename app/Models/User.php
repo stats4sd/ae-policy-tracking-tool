@@ -2,44 +2,78 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
-use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
-class User extends Authenticatable
+class User extends \Stats4sd\FilamentTeamManagement\Models\User
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasFactory;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
-    protected $fillable = [
-        'name',
-        'email',
-        'password',
-    ];
+    protected static function boot(): void
+    {
+        parent::boot();
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
-     */
+        static::creating(function (User $user) {
+            if (empty($user->password)) {
+                $user->password = Str::random(32);
+            }
+        });
+    }
+
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array<string, string>
-     */
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
     ];
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('admin');
+    }
+
+    /**
+     * Whether the user can administer the assessment: import into it and edit its priority actions.
+     * Platform admins always can. Otherwise the user must be flagged as an admin of that assessment.
+     */
+    public function isAssessmentAdmin(Assessment $assessment): bool
+    {
+        return $this->isAdmin() || $assessment->admins()->whereKey($this->getKey())->exists();
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        if ($panel->getId() === 'admin') {
+            return $this->isAdmin();
+        }
+
+        return true;
+    }
+
+    public function canAccessTenant(Model $tenant): bool
+    {
+        return $this->isAdmin() || $this->assessments->contains($tenant->id);
+    }
+
+    public function getTenants(Panel $panel): Collection
+    {
+        if ($this->isAdmin()) {
+            return Assessment::all();
+        }
+
+        return $this->assessments;
+    }
+
+    /** @return BelongsToMany<Assessment, $this> */
+    public function assessments(): BelongsToMany
+    {
+        return $this->belongsToMany(Assessment::class, 'assessment_user');
+    }
 }

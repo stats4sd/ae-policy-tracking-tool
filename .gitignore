@@ -20,3 +20,14 @@ yarn-error.log
 /public/js
 /public/css
 /public/packages
+data.ms/
+.agents/
+.claude/skills/
+.mcp.json
+AGENTS.md
+CLAUDE.md
+boost.json
+TODO.md
+/.claude/settings.local.json
+/documents
+.DS_Store

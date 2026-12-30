@@ -2,40 +2,31 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Recommendation extends Model
 {
     use HasFactory;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
-     */
-    protected $fillable = [
-        'name',
-    ];
-
-    /**
-     * The attributes that should be cast to native types.
-     *
-     * @var array
-     */
-    protected $casts = [
-        'id' => 'integer',
-    ];
-
-    public function aePrinciples(): BelongsToMany
+    /** The short title, or the full name when there is no short title. */
+    protected function displayTitle(): Attribute
     {
-        return $this->belongsToMany(AePrinciple::class);
+        return Attribute::make(
+            get: fn (): string => $this->short_title ?: $this->name,
+        );
     }
 
-    public function priorityActions(): HasMany
+    /**
+     * The default priority actions. Priority actions belong to an assessment: to list those, use
+     * `$assessment->priorityActions()` and filter by recommendation.
+     *
+     * @return HasMany<DefaultPriorityAction, $this>
+     */
+    public function defaultPriorityActions(): HasMany
     {
-        return $this->hasMany(PriorityAction::class);
+        return $this->hasMany(DefaultPriorityAction::class);
     }
 }

@@ -1,11 +1,38 @@
-import { defineConfig } from 'vite';
-import laravel from 'laravel-vite-plugin';
+import {defineConfig} from 'vite';
+import vue from '@vitejs/plugin-vue';
+import laravel, {refreshPaths} from 'laravel-vite-plugin';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
     plugins: [
+        tailwindcss({
+
+        }),
+        vue({
+            template: {
+                transformAssetUrls: {
+                    base: null,
+                    includeAbsolute: false,
+                }
+            }
+        }),
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js'],
-            refresh: true,
+            input: [
+                'resources/js/assessment-app.ts',
+                'resources/css/filament/app/theme.css',
+                'resources/css/filament/admin/theme.css',
+            ],
+            refresh: [
+                ...refreshPaths,
+                'app/',
+                'packages/',
+                'resources/views/'
+            ],
         }),
     ],
-});
+    resolve: {
+        alias: {
+            vue: 'vue/dist/vue.esm-bundler.js',
+        }
+    }
+})

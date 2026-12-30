@@ -2,55 +2,51 @@
 
 namespace App\Providers\Filament;
 
-use Filament\Pages;
-use Filament\Panel;
-use Filament\Widgets;
-use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
-use Filament\Navigation\NavigationItem;
-use App\Filament\Resources\TypeResource;
-use App\Filament\Resources\UserResource;
-use Filament\Navigation\NavigationGroup;
-use Filament\Http\Middleware\Authenticate;
-use Filament\Navigation\NavigationBuilder;
-use App\Filament\Resources\CountryResource;
-use App\Filament\Resources\EvidenceResource;
-use App\Filament\Resources\StatementResource;
-use App\Filament\Resources\AssessmentResource;
-use App\Filament\Resources\AePrincipleResource;
-use Illuminate\Session\Middleware\StartSession;
-use Illuminate\Cookie\Middleware\EncryptCookies;
-use App\Filament\Resources\PriorityActionResource;
-use App\Filament\Resources\RecommendationResource;
-use Illuminate\Routing\Middleware\SubstituteBindings;
-use Illuminate\Session\Middleware\AuthenticateSession;
-use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Althinect\FilamentSpatieRolesPermissions\FilamentSpatieRolesPermissionsPlugin;
+use Althinect\FilamentSpatieRolesPermissions\Resources\PermissionResource;
+use Althinect\FilamentSpatieRolesPermissions\Resources\RoleResource;
+use App\Filament\Admin\Pages\AdminDashboard;
+use App\Filament\Admin\Resources\AePrinciples\AePrincipleResource;
+use App\Filament\Admin\Resources\Assessments\AssessmentResource;
+use App\Filament\Admin\Resources\Countries\CountryResource;
+use App\Filament\Admin\Resources\DefaultPriorityActions\DefaultPriorityActionResource;
+use App\Filament\Admin\Resources\DocumentTypes\DocumentTypeResource;
+use App\Filament\Admin\Resources\Languages\LanguageResource;
+use App\Filament\Admin\Resources\Recommendations\RecommendationResource;
+use App\Filament\Admin\Resources\Scores\ScoreResource;
+use App\Filament\Admin\Resources\Users\UserResource;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Filament\Navigation\NavigationBuilder;
+use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
+use Filament\Panel;
+use Filament\PanelProvider;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Stats4sd\FilamentTeamManagement\Http\Middleware\AuthenticateThroughDefaultPanel;
 
 class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
         return $panel
-            ->default()
             ->id('admin')
             ->path('/admin')
-            ->login()
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => '#119E83',
+                'success' => '#17B978',
+                'warning' => '#FFB822',
+                'danger' => '#FF5B5B',
+                'info' => '#3490DC',
             ])
-            ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
-            ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
-            ->pages([
-                Pages\Dashboard::class,
-            ])
-            ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
-            ->widgets([
-                Widgets\AccountWidget::class,
-            ])
+            ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\\Filament\\Admin\\Resources')
+            ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\\Filament\\Admin\\Pages')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -63,30 +59,40 @@ class AdminPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
-                Authenticate::class,
+                AuthenticateThroughDefaultPanel::class,
             ])
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
                 return $builder
-                ->item(NavigationItem::make('Return to Tool')
-                ->url(url('/assessments'))
-                ->icon('heroicon-o-arrow-left'))
+                    ->items([
+                        NavigationItem::make('Return to Tool')
+                            ->url('/')
+                            ->icon('heroicon-o-arrow-left'),
+                        ...AdminDashboard::getNavigationItems(),
+                        ...AssessmentResource::getNavigationItems(),
+                    ])
                     ->groups([
                         NavigationGroup::make('Lookup Lists')
                             ->items([
                                 ...AePrincipleResource::getNavigationItems(),
                                 ...RecommendationResource::getNavigationItems(),
-                                ...PriorityActionResource::getNavigationItems(),
-                                ...TypeResource::getNavigationItems(),
+                                ...DefaultPriorityActionResource::getNavigationItems(),
+                                ...ScoreResource::getNavigationItems(),
+                                ...DocumentTypeResource::getNavigationItems(),
                                 ...CountryResource::getNavigationItems(),
+                                ...LanguageResource::getNavigationItems(),
                             ]),
                         NavigationGroup::make('User Management')
                             ->items([
                                 ...UserResource::getNavigationItems(),
+                                ...RoleResource::getNavigationItems(),
+                                ...PermissionResource::getNavigationItems(),
                             ]),
                     ]);
-            });
+            })
+            ->plugins([
+                FilamentSpatieRolesPermissionsPlugin::make(),
+            ])
+            ->databaseNotifications()
+            ->viteTheme('resources/css/filament/admin/theme.css');
     }
 }
-
-
-

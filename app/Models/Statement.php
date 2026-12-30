@@ -2,38 +2,57 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Statement extends Model
 {
     use HasFactory;
 
-    protected $fillable = [
-        'name',
-        'type_id'
-    ];
-
-    public function assessmentPriorityAction(): BelongsTo
+    protected static function booted()
     {
-        return $this->belongsTo(AssessmentPriorityAction::class);
+        // add global scope to only get statements from the current assessment
+
+        static::addGlobalScope('assessment', function ($query) {
+            if (Filament::hasTenancy() && Filament::getTenant()) {
+                $query->where('assessment_id', Filament::getTenant()->getKey());
+            }
+        });
     }
 
-    public function type(): BelongsTo
+    /** The documents this statement draws on, through its extracts. @return Attribute<Collection<PolicyDocument>, never> */
+    public function linkedPolicyDocuments(): Attribute
     {
-        return $this->belongsTo(Type::class);
+        return Attribute::make(
+            get: function () {
+                return PolicyDocument::whereHas('extracts', function ($query) {
+                    $query->whereHas('statements', function ($query) {
+                        $query->where('statements.id', $this->id);
+                    });
+                })->get();
+            },
+        );
     }
 
-    public function aePrinciples(): BelongsToMany
+    public function priorityAction(): BelongsTo
     {
-        return $this->belongsToMany(AePrinciple::class);
+        return $this->belongsTo(PriorityAction::class);
     }
 
-    public function evidence(): HasMany
+    /** @return BelongsToMany<Extract, $this> */
+    public function extracts(): BelongsToMany
     {
-        return $this->HasMany(Evidence::class);
+        return $this->belongsToMany(Extract::class);
+    }
+
+    /** @return BelongsTo<Theme, $this> */
+    public function theme(): BelongsTo
+    {
+        return $this->belongsTo(Theme::class);
     }
 }
